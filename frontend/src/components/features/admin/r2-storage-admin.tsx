@@ -67,10 +67,30 @@ export function R2StorageAdmin() {
     setErrorMsg(null);
     try {
       const res = await fetch("/api/r2/overview", { cache: "no-store" });
-      const data = (await res.json()) as R2OverviewPayload;
-      setOverview(data);
-      if (!res.ok || data.error) {
-        setErrorMsg(data.error || `HTTP ${res.status}`);
+      const data = (await res.json().catch(() => ({}))) as Partial<R2OverviewPayload>;
+      const normalized: R2OverviewPayload = {
+        configured: Boolean(data?.configured),
+        provider: data?.provider || "s3_r2",
+        bucket: data?.bucket || "bigwarn",
+        endpoint: data?.endpoint,
+        admin_secret_required: Boolean(data?.admin_secret_required),
+        last_sync_at: data?.last_sync_at,
+        sync_status: data?.sync_status,
+        quota_bytes: Number(data?.quota_bytes) || 10 * 1024 * 1024 * 1024,
+        used_bytes: Number(data?.used_bytes) || 0,
+        remaining_bytes: Number(data?.remaining_bytes ?? 10 * 1024 * 1024 * 1024),
+        used_percent: Number(data?.used_percent) || 0,
+        total_objects: Number(data?.total_objects) || 0,
+        folders: Array.isArray(data?.folders) ? data.folders : [],
+        by_format: Array.isArray(data?.by_format) ? data.by_format : [],
+        by_date: Array.isArray(data?.by_date) ? data.by_date : [],
+        generated_at: data?.generated_at,
+        error: data?.error,
+        backend_origin: data?.backend_origin,
+      };
+      setOverview(normalized);
+      if (!res.ok || data?.error) {
+        setErrorMsg(data?.error || `R2 overview failed (HTTP ${res.status})`);
       }
     } catch (e: any) {
       setErrorMsg(e?.message || "Failed to fetch R2 storage overview.");
@@ -83,10 +103,26 @@ export function R2StorageAdmin() {
     setLoadingAnalytics(true);
     try {
       const res = await fetch("/api/r2/analytics", { cache: "no-store" });
-      const data = (await res.json()) as R2AnalyticsPayload;
-      if (res.ok && !data.error) {
-        setAnalytics(data);
-      } else if (data.error) {
+      const data = (await res.json().catch(() => ({}))) as Partial<R2AnalyticsPayload>;
+      if (res.ok && data && data.summary && !data.error) {
+        setAnalytics({
+          generated_at: data.generated_at || "",
+          scan_duration_ms: Number(data.scan_duration_ms) || 0,
+          truncated: Boolean(data.truncated),
+          files_scanned: Number(data.files_scanned) || 0,
+          total_files: Number(data.total_files) || 0,
+          bytes_scanned: Number(data.bytes_scanned) || 0,
+          summary: data.summary,
+          veracity_tiers: data.veracity_tiers || {},
+          by_language: Array.isArray(data.by_language) ? data.by_language : [],
+          by_event_type: Array.isArray(data.by_event_type) ? data.by_event_type : [],
+          by_area: Array.isArray(data.by_area) ? data.by_area : [],
+          by_source: Array.isArray(data.by_source) ? data.by_source : [],
+          by_date: Array.isArray(data.by_date) ? data.by_date : [],
+          seen_urls_by_domain: Array.isArray(data.seen_urls_by_domain) ? data.seen_urls_by_domain : [],
+          archives: Array.isArray(data.archives) ? data.archives : [],
+        });
+      } else if (data?.error) {
         setErrorMsg(data.error);
       }
     } catch (e: any) {
@@ -338,8 +374,7 @@ export function R2StorageAdmin() {
   };
 
   const allFiles = useMemo(() => {
-    if (!overview) return [];
-    return overview.folders.flatMap((f) => f.files);
+    return (overview?.folders || []).flatMap((f) => f.files || []);
   }, [overview]);
 
   const toggleFolder = (folderName: string) => {
@@ -454,7 +489,7 @@ export function R2StorageAdmin() {
                 Objects: <b className="text-[#ecebe6]">{overview?.total_objects || 0}</b>
               </span>
               <span className="text-[#9a988f]">
-                Folders: <b className="text-[#ecebe6]">{overview?.folders.length || 0}</b>
+                Folders: <b className="text-[#ecebe6]">{overview?.folders?.length || 0}</b>
               </span>
             </div>
           </div>
@@ -471,9 +506,9 @@ export function R2StorageAdmin() {
           </div>
 
           {/* Format Chips */}
-          {overview && overview.by_format.length > 0 && (
+          {(overview?.by_format?.length || 0) > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1 text-[11.5px]">
-              {overview.by_format.map((fmt) => (
+              {(overview?.by_format || []).map((fmt) => (
                 <span
                   key={fmt.ext}
                   className="bg-[#1c1e1c] border border-[#2e312e] px-2 py-0.5 rounded-[5px] font-mono text-[#9a988f]"
@@ -709,7 +744,7 @@ export function R2StorageAdmin() {
             </div>
 
             {/* Daily Storage & Ingestion Table */}
-            {overview && overview.by_date.length > 0 && (
+            {(overview?.by_date?.length || 0) > 0 && (
               <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3 overflow-x-auto">
                 <div className="text-[12.5px] font-bold mb-2">
                   📅 Storage Footprint by Date Partition
@@ -728,7 +763,7 @@ export function R2StorageAdmin() {
                     </tr>
                   </thead>
                   <tbody>
-                    {overview.by_date.map((row) => (
+                    {(overview?.by_date || []).map((row) => (
                       <tr
                         key={row.date}
                         className="border-b border-[#2e312e]/50 hover:bg-[#1c1e1c]"
@@ -758,7 +793,7 @@ export function R2StorageAdmin() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-[15px] font-bold text-[#ecebe6] m-0">
-              📁 Folder-Wise Storage Explorer ({overview?.folders.length || 0} Top Folders)
+              📁 Folder-Wise Storage Explorer ({overview?.folders?.length || 0} Top Folders)
             </h3>
             <p className="text-[12px] text-[#9a988f] m-0 mt-0.5">
               Expand any folder to inspect subfolders (`date=...`), download preserved `.zip` batches, or delete specific heavy folders (like `retention_archives`).
@@ -777,9 +812,11 @@ export function R2StorageAdmin() {
           {(overview?.folders || []).map((f: R2FolderSummary) => {
             const isOpen = Boolean(expandedFolders[f.folder]);
             const q = fileQuery.trim().toLowerCase();
+            const fFiles = f.files || [];
+            const fSubs = f.subfolders || [];
             const matchingFiles = q
-              ? f.files.filter((it) => it.key.toLowerCase().includes(q))
-              : f.files;
+              ? fFiles.filter((it) => it.key.toLowerCase().includes(q))
+              : fFiles;
 
             return (
               <div
@@ -865,13 +902,13 @@ export function R2StorageAdmin() {
                 {/* Expanded Subfolders + File List */}
                 {isOpen && (
                   <div className="border-t border-[#2e312e] px-3 py-2.5 space-y-2.5 bg-[#151715]">
-                    {f.subfolders.length > 0 && (
+                    {fSubs.length > 0 && (
                       <div>
                         <div className="text-[11.5px] font-semibold text-[#9a988f] mb-1.5">
                           Subfolders inside `{f.folder}/` (folder-preserved .zip per partition):
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {f.subfolders.map((sf) => (
+                          {fSubs.map((sf) => (
                             <div
                               key={sf.prefix}
                               className="inline-flex items-center gap-1.5 bg-[#1c1e1c] border border-[#2e312e] rounded px-2 py-1 text-[11.5px] font-mono"

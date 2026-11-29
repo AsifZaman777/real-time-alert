@@ -55,7 +55,8 @@ export function resolveR2BackendCandidates(): string[] {
   )
     .trim()
     .replace(/\/+$/, "");
-  if (envUrl) candidates.push(envUrl);
+  // If user configured a specific production backend (e.g. Azure VM tunnel), do not fall back to dead Render
+  if (envUrl) return [envUrl];
   if (hasLocalStreamFiles() || process.env.NODE_ENV !== "production") {
     candidates.push("http://127.0.0.1:8765");
   }
@@ -103,6 +104,11 @@ export async function fetchFromR2Backend(
         data = { error: `HTTP ${res.status}` };
       }
       if (res.status === 404 && candidates.length > 1) continue;
+      if (res.status === 404 && data?.error === "HTTP 404") {
+        data = {
+          error: `Backend (${base}) returned 404 for ${endpointPath} — deploy latest backend/ (e.g. backend/deploy.sh) and restart bigwarn-api.`,
+        };
+      }
       return { base, status: res.status, ok: res.ok, data };
     } catch {
       continue;
