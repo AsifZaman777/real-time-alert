@@ -22,6 +22,7 @@ from backend.app.api import dashboard_ui as legacy_dashboard  # noqa: E402
 from backend.app.core.config import settings  # noqa: E402
 from backend.app.services.stream_service import DAY_RE, StreamService  # noqa: E402
 from backend.ingestion.sources.registry import get_all_sources_metadata  # noqa: E402
+from backend.lakehouse.elt.cloud_lakehouse import cloud_connector  # noqa: E402
 
 
 def make_api_handler(service: StreamService):
@@ -35,13 +36,29 @@ def make_api_handler(service: StreamService):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key")
             self.end_headers()
             self.wfile.write(body)
 
         def do_OPTIONS(self):
             self._send(204, b"", "text/plain")
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            path = u.path.rstrip("/") or "/"
+            if path in ("/api/admin/r2/purge", "/api/v1/admin/r2/purge"):
+                self._handle_r2_purge()
+            else:
+                self._send(404, b"not found", "text/plain")
+
+        def do_DELETE(self):
+            u = urlparse(self.path)
+            path = u.path.rstrip("/") or "/"
+            if path in ("/api/admin/r2/purge", "/api/v1/admin/r2/purge"):
+                self._handle_r2_purge()
+            else:
+                self._send(404, b"not found", "text/plain")
 
         def _json(self, obj, code: int = 200) -> None:
             self._send(
@@ -133,8 +150,114 @@ def make_api_handler(service: StreamService):
                 self._handle_public_feed(q, default_format="sse", default_layer="silver")
             elif path in ("/api/health", "/api/v1/health"):
                 self._json({"status": "ok", "service": settings.app_name, "version": settings.version})
+            elif path in ("/api/admin/r2/overview", "/api/v1/admin/r2/overview"):
+                try:
+                    self._json(cloud_connector.get_r2_overview())
+                except Exception as exc:
+                    self._json({"configured": False, "error": str(exc)}, code=500)
+            elif path in ("/api/admin/r2/analytics", "/api/v1/admin/r2/analytics"):
+                try:
+                    self._json(cloud_connector.compute_r2_analytics())
+                except Exception as exc:
+                    self._json({"error": str(exc)}, code=500)
+            elif path in ("/api/admin/r2/download-zip", "/api/v1/admin/r2/download-zip"):
+                prefix = (q.get("prefix") or [""])[0]
+                self._handle_r2_download_zip(prefix)
+            elif path in ("/api/admin/r2/download-file", "/api/v1/admin/r2/download-file"):
+                key = (q.get("key") or [""])[0]
+                if not key:
+                    return self._send(400, b"missing key", "text/plain")
+                self._handle_r2_download_file(key)
             else:
                 self._send(404, b"not found", "text/plain")
+
+        def _handle_r2_download_zip(self, prefix: str) -> None:
+            tmp_f = None
+            try:
+                tmp_f, zip_name, file_count, zip_size = cloud_connector.build_r2_zip_tempfile(prefix=prefix)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
+                self.send_header("Content-Length", str(zip_size))
+                self.send_header("X-R2-File-Count", str(file_count))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length, X-R2-File-Count")
+                self.end_headers()
+                while True:
+                    chunk = tmp_f.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            except ValueError as exc:
+                self._json({"error": str(exc)}, code=413)
+            except Exception as exc:
+                self._json({"error": str(exc)}, code=500)
+            finally:
+                if tmp_f is not None:
+                    try:
+                        tmp_f.close()
+                    except Exception:
+                        pass
+
+        def _handle_r2_download_file(self, key: str) -> None:
+            body = None
+            try:
+                body, fname, length, ctype = cloud_connector.get_r2_object_stream(key)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype or "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                if length > 0:
+                    self.send_header("Content-Length", str(length))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
+                self.end_headers()
+                while True:
+                    chunk = body.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            except Exception as exc:
+                self._json({"error": str(exc)}, code=404 if "NoSuchKey" in str(exc) else 500)
+            finally:
+                if body is not None and hasattr(body, "close"):
+                    try:
+                        body.close()
+                    except Exception:
+                        pass
+
+        def _handle_r2_purge(self) -> None:
+            if settings.admin_secret:
+                provided = (self.headers.get("X-Admin-Key") or "").strip()
+                if provided != settings.admin_secret:
+                    return self._json({"error": "Unauthorized: invalid X-Admin-Key"}, code=401)
+            try:
+                clen = int(self.headers.get("Content-Length") or "0")
+                raw = self.rfile.read(min(clen, 65536)) if clen > 0 else b"{}"
+                payload = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+            except (ValueError, UnicodeDecodeError):
+                return self._json({"error": "Invalid JSON body"}, code=400)
+
+            confirm = str(payload.get("confirm") or "")
+            prefix = str(payload.get("prefix") or "")
+            clear_local = bool(payload.get("clear_local", not bool(prefix.strip("/"))))
+            if confirm not in ("DELETE_ALL_R2_DATA", "DELETE_FOLDER_R2_DATA"):
+                return self._json({"error": "Missing confirmation phrase"}, code=400)
+
+            try:
+                result = cloud_connector.purge_r2_objects(prefix=prefix)
+                cleared_local = service.reset_local_stream_data() if clear_local else 0
+                result["cleared_local_files"] = cleared_local
+                self._json(result)
+            except Exception as exc:
+                self._json({"error": str(exc)}, code=500)
 
         def _handle_public_feed(
             self,

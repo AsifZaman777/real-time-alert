@@ -130,3 +130,109 @@ export interface EdgeUserProfile {
   todos: EdgeTodoItem[];
 }
 
+export interface R2FileItem {
+  key: string;
+  name: string;
+  folder: string;
+  prefix: string;
+  size: number;
+  ext: string;
+  last_modified: string;
+  date: string;
+}
+
+export interface R2SubfolderSummary {
+  name: string;
+  prefix: string;
+  file_count: number;
+  total_bytes: number;
+  latest_modified: string;
+}
+
+export interface R2FolderSummary {
+  folder: string;
+  prefix: string;
+  file_count: number;
+  total_bytes: number;
+  pct_of_used: number;
+  latest_modified: string;
+  subfolders: R2SubfolderSummary[];
+  files: R2FileItem[];
+}
+
+export interface R2OverviewPayload {
+  configured: boolean;
+  provider: string;
+  bucket: string;
+  endpoint?: string;
+  admin_secret_required?: boolean;
+  last_sync_at?: string | null;
+  sync_status?: string;
+  quota_bytes: number;
+  used_bytes: number;
+  remaining_bytes: number;
+  used_percent: number;
+  total_objects: number;
+  folders: R2FolderSummary[];
+  by_format: Array<{ ext: string; count: number; bytes: number }>;
+  by_date: Array<{
+    date: string;
+    raw_bytes: number;
+    bronze_bytes: number;
+    silver_bytes: number;
+    gold_bytes: number;
+    archive_bytes: number;
+    total_bytes: number;
+    files: number;
+  }>;
+  generated_at?: string;
+  error?: string;
+  backend_origin?: string;
+  direct_api_base?: string;
+}
+
+export interface R2AnalyticsPayload {
+  generated_at: string;
+  scan_duration_ms: number;
+  truncated: boolean;
+  files_scanned: number;
+  total_files: number;
+  bytes_scanned: number;
+  summary: {
+    raw_articles: number;
+    bronze_articles: number;
+    silver_disruptions: number;
+    gold_clusters: number;
+    gold_confirmed_multi_source: number;
+    total_words: number;
+    avg_words_per_article: number;
+    distinct_sources: number;
+    distinct_areas: number;
+    seen_urls_total: number;
+    archive_txt_count: number;
+  };
+  veracity_tiers: Record<string, number>;
+  by_language: Array<{ lang: string; count: number }>;
+  by_event_type: Array<{ event_type: string; count: number }>;
+  by_area: Array<{ area: string; count: number }>;
+  by_source: Array<{ source: string; count: number }>;
+  by_date: Array<{
+    date: string;
+    raw_articles: number;
+    bronze_articles: number;
+    silver_disruptions: number;
+    gold_clusters: number;
+    bytes: number;
+  }>;
+  seen_urls_by_domain: Array<{ domain: string; ok: number; other: number; total: number }>;
+  archives: Array<{
+    key: string;
+    name: string;
+    folder: string;
+    size: number;
+    last_modified: string;
+    date: string;
+  }>;
+  error?: string;
+}
+

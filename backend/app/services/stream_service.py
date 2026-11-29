@@ -120,6 +120,41 @@ class StreamService:
             self.lakehouse._tag_cache.clear()
         return archived
 
+    def reset_local_stream_data(self) -> int:
+        """Clears local active stream files, caches, and seen_urls after a full R2 storage reset
+        so stale local files are not immediately re-uploaded to a freshly zeroed bucket."""
+        removed = 0
+        for p in list(self.primary_logdir.glob("news_stream_*")):
+            try:
+                p.unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                pass
+        for folder in (
+            self.lakehouse.bronze_dir,
+            self.lakehouse.silver_dir,
+            self.lakehouse.gold_dir,
+            self.lakehouse.archive_48h_dir,
+        ):
+            if folder.exists():
+                for p in list(folder.glob("*")):
+                    if p.is_file() and p.name != ".gitkeep":
+                        try:
+                            p.unlink(missing_ok=True)
+                            removed += 1
+                        except OSError:
+                            pass
+        seen_p = self.primary_logdir.parent / "seen_urls.json"
+        if seen_p.exists():
+            try:
+                seen_p.write_text("{}", encoding="utf-8")
+                removed += 1
+            except OSError:
+                pass
+        self._lakehouse_cache.clear()
+        self.lakehouse._tag_cache.clear()
+        return removed
+
     def list_days(self) -> list[str]:
         days = {self.today_str()}
         for d in self._candidate_logdirs():

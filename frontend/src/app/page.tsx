@@ -6,8 +6,9 @@ import type { DebugPayload, LakehouseSnapshot, NewsArticle } from "@/types/news"
 import { MedallionExplorer } from "@/components/features/lakehouse/medallion-explorer";
 import { MobileEdgeSimulator } from "@/components/features/edge-pwa/mobile-edge-simulator";
 import { SiteMatrixAndLogs } from "@/components/features/debug/site-matrix-and-logs";
+import { R2StorageAdmin } from "@/components/features/admin/r2-storage-admin";
 
-type ActiveTab = "stream" | "lakehouse" | "matrix" | "edge";
+type ActiveTab = "stream" | "lakehouse" | "matrix" | "edge" | "r2";
 type SortOption =
   | "updated"
   | "published"
@@ -393,6 +394,16 @@ export default function HomePage() {
                 }`}
               >
                 📱 Edge Simulator
+              </button>
+              <button
+                onClick={() => setActiveTab("r2")}
+                className={`border-0 text-[12.5px] font-semibold px-2.5 py-1 rounded-[6px] cursor-pointer transition-colors ${
+                  activeTab === "r2"
+                    ? "bg-[#1c1e1c] text-[#ecebe6] shadow-sm"
+                    : "bg-transparent text-[#9a988f] hover:text-[#ecebe6]"
+                }`}
+              >
+                ☁️ R2 Admin
               </button>
             </div>
 
@@ -798,6 +809,8 @@ export default function HomePage() {
         )}
 
         {activeTab === "edge" && <MobileEdgeSimulator snapshot={lakehouse} />}
+
+        {activeTab === "r2" && <R2StorageAdmin />}
       </main>
     </div>
   );
