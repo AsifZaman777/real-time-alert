@@ -723,6 +723,42 @@ class CloudLakehouseConnector:
             str(resp.get("ContentType") or "application/octet-stream"),
         )
 
+    def generate_r2_presigned_urls(self, prefix: str = "", expires_in: int = 900) -> list[dict[str, Any]]:
+        """Generates short-lived read-only presigned GET URLs for direct CDN/browser downloads."""
+        s3 = self._get_s3_client()
+        objs = self.list_r2_objects(prefix=prefix)
+        out: list[dict[str, Any]] = []
+        for o in objs:
+            url = s3.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": settings.s3_bucket, "Key": o["key"]},
+                ExpiresIn=expires_in,
+            )
+            out.append({
+                "key": o["key"],
+                "name": o["name"],
+                "size": o["size"],
+                "url": url,
+            })
+        return out
+
+    def enable_r2_cors(self) -> dict[str, Any]:
+        """Configures permissive GET/HEAD CORS on the R2 bucket so browser direct downloads work."""
+        s3 = self._get_s3_client()
+        cors_cfg = {
+            "CORSRules": [
+                {
+                    "AllowedHeaders": ["*"],
+                    "AllowedMethods": ["GET", "HEAD"],
+                    "AllowedOrigins": ["*"],
+                    "ExposeHeaders": ["Content-Length", "Content-Disposition", "ETag"],
+                    "MaxAgeSeconds": 3600,
+                }
+            ]
+        }
+        s3.put_bucket_cors(Bucket=settings.s3_bucket, CORSConfiguration=cors_cfg)
+        return {"ok": True, "bucket": settings.s3_bucket, "cors_configured": True}
+
     def purge_r2_objects(self, prefix: str = "") -> dict[str, Any]:
         """
         Batch-deletes ALL objects matching prefix (or entire bucket if prefix=='')

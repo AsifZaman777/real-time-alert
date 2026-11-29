@@ -18,14 +18,15 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from backend.app.api import dashboard_ui as legacy_dashboard  # noqa: E402
 from backend.app.core.config import settings  # noqa: E402
+from backend.app.services.crowd_service import crowd_service  # noqa: E402
+from backend.app.services.r2_archive_service import R2ArchiveService, start_r2_archive_worker  # noqa: E402
 from backend.app.services.stream_service import DAY_RE, StreamService  # noqa: E402
 from backend.ingestion.sources.registry import get_all_sources_metadata  # noqa: E402
 from backend.lakehouse.elt.cloud_lakehouse import cloud_connector  # noqa: E402
 
 
-def make_api_handler(service: StreamService):
+def make_api_handler(service: StreamService, archive_service: R2ArchiveService | None = None):
     class ApiHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             print(f"[BigWarn API] {self.client_address[0]} - {format % args}")
@@ -37,24 +38,31 @@ def make_api_handler(service: StreamService):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key")
             self.end_headers()
             self.wfile.write(body)
+
+        def _is_authorized(self, q: dict[str, list[str]]) -> bool:
+            expected = settings.feed_access_token
+            if not expected:
+                return True
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer ") and auth[7:].strip() == expected:
+                return True
+            if (q.get("token") or [""])[0] == expected:
+                return True
+            return False
 
         def do_OPTIONS(self):
             self._send(204, b"", "text/plain")
 
-        def do_POST(self):
-            u = urlparse(self.path)
-            path = u.path.rstrip("/") or "/"
-            if path in ("/api/admin/r2/purge", "/api/v1/admin/r2/purge"):
-                self._handle_r2_purge()
-            else:
-                self._send(404, b"not found", "text/plain")
-
         def do_DELETE(self):
             u = urlparse(self.path)
+            q = parse_qs(u.query)
             path = u.path.rstrip("/") or "/"
+            if not self._is_authorized(q):
+                self._json({"error": "unauthorized"}, code=401)
+                return
             if path in ("/api/admin/r2/purge", "/api/v1/admin/r2/purge"):
                 self._handle_r2_purge()
             else:
@@ -72,9 +80,15 @@ def make_api_handler(service: StreamService):
             q = parse_qs(u.query)
             path = u.path.rstrip("/") or "/"
 
-            if path in ("/", "/index.html"):
-                self._send(200, legacy_dashboard.PAGE.encode("utf-8"), "text/html; charset=utf-8")
-            elif path in ("/api/days", "/api/v1/days"):
+            if path in ("/", "/index.html", "/api/health", "/api/v1/health"):
+                self._json({"status": "ok", "service": settings.app_name, "version": settings.version})
+                return
+
+            if not self._is_authorized(q):
+                self._json({"error": "unauthorized"}, code=401)
+                return
+
+            if path in ("/api/days", "/api/v1/days"):
                 self._json({"today": service.today_str(), "days": service.list_days()})
             elif path in ("/api/items", "/api/v1/items"):
                 day = (q.get("date") or [service.today_str()])[0]
@@ -98,11 +112,17 @@ def make_api_handler(service: StreamService):
                 if day not in ("latest", "48h") and not DAY_RE.match(day):
                     return self._send(400, b"bad date", "text/plain")
                 self._json(service.get_lakehouse_elt(day))
+            elif path in ("/api/cities", "/api/v1/cities"):
+                day = (q.get("date") or ["latest"])[0]
+                if day not in ("latest", "48h") and not DAY_RE.match(day):
+                    return self._send(400, b"bad date", "text/plain")
+                self._json(service.get_available_cities(day))
             elif path in ("/api/alerts/map", "/api/v1/alerts/map"):
                 day = (q.get("date") or ["latest"])[0]
                 if day not in ("latest", "48h") and not DAY_RE.match(day):
                     return self._send(400, b"bad date", "text/plain")
-                self._json(service.get_map_alerts(day))
+                city = (q.get("city") or [None])[0]
+                self._json(service.get_map_alerts(day, city=city))
             elif path in ("/api/alerts/route", "/api/v1/alerts/route"):
                 day = (q.get("date") or ["latest"])[0]
                 if day not in ("latest", "48h") and not DAY_RE.match(day):
@@ -117,6 +137,7 @@ def make_api_handler(service: StreamService):
                     return self._send(400, b"bad coordinates", "text/plain")
                 todo = (q.get("todo") or [""])[0]
                 include_map = (q.get("include_map") or ["0"])[0] in ("1", "true", "yes")
+                city = (q.get("city") or [None])[0]
                 self._json(
                     service.get_route_alerts(
                         day=day,
@@ -127,6 +148,7 @@ def make_api_handler(service: StreamService):
                         todo=todo,
                         radius_km=radius_km,
                         include_map=include_map,
+                        city=city,
                     )
                 )
             elif path in ("/api/archive/48h", "/api/v1/archive/48h"):
@@ -138,6 +160,8 @@ def make_api_handler(service: StreamService):
                     "archive_dir": str(archive_dir),
                     "files": [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(archive_dir.glob("*"), reverse=True)],
                 })
+            elif path in ("/api/archive/status", "/api/v1/archive/status"):
+                self._json(archive_service.get_status() if archive_service else {"r2_configured": False})
             elif path in ("/api/stream/alerts", "/api/v1/stream/alerts"):
                 self._handle_sse_alerts(q)
             elif path in ("/api/stream/feed", "/api/v1/stream/feed", "/feed"):
@@ -148,8 +172,78 @@ def make_api_handler(service: StreamService):
                 self._handle_public_feed(q, default_format="ndjson", default_layer="silver")
             elif path in ("/api/stream/live", "/api/v1/stream/live"):
                 self._handle_public_feed(q, default_format="sse", default_layer="silver")
-            elif path in ("/api/health", "/api/v1/health"):
-                self._json({"status": "ok", "service": settings.app_name, "version": settings.version})
+            elif path in ("/api/crowd/heatmap", "/api/v1/crowd/heatmap"):
+                self._json(crowd_service.get_live_crowd_snapshot())
+            elif path in ("/api/crowd/ping", "/api/v1/crowd/ping"):
+                try:
+                    device_id = (q.get("device_id") or [""])[0]
+                    device_label = (q.get("device_label") or [""])[0]
+                    lat = float((q.get("lat") or ["0"])[0])
+                    lon = float((q.get("lon") or ["0"])[0])
+                    speed_kmh = float((q.get("speed_kmh") or ["0"])[0])
+                    accuracy_m = float((q.get("accuracy_m") or ["20"])[0])
+                    network_type = (q.get("network_type") or ["NATIVE_MULTI_RADIO"])[0]
+                    ble_count = int((q.get("ble_count") or ["0"])[0])
+                    ble_static = int((q["ble_static_count"])[0]) if "ble_static_count" in q else None
+                    ble_moving = int((q["ble_moving_count"])[0]) if "ble_moving_count" in q else None
+                    bt_classic_count = int((q.get("bt_classic_count") or ["0"])[0])
+                    wifi_mobile_count = int((q.get("wifi_mobile_count") or ["0"])[0])
+                    wifi_hotspot_count = int((q.get("wifi_hotspot_count") or ["0"])[0])
+                    wifi_p2p_count = int((q.get("wifi_p2p_count") or ["0"])[0])
+                    wifi_lan_count = int((q.get("wifi_lan_count") or ["0"])[0])
+                    wifi_ap_count = int((q.get("wifi_ap_count") or ["0"])[0])
+                    wifi_static = int((q["wifi_static_count"])[0]) if "wifi_static_count" in q else None
+                    wifi_moving = int((q["wifi_moving_count"])[0]) if "wifi_moving_count" in q else None
+                    cell_rsrp_dbm = int((q.get("cell_rsrp_dbm") or ["-85"])[0])
+                    cell_rsrq_db = int((q.get("cell_rsrq_db") or ["-9"])[0])
+                    cell_load_percent = int((q.get("cell_load_percent") or ["0"])[0])
+                    cell_tower_count = int((q.get("cell_tower_count") or ["0"])[0])
+                    cell_network_type = (q.get("cell_network_type") or ["4G_LTE"])[0]
+                    filtered_routers_count = int((q.get("filtered_routers_count") or ["0"])[0])
+                    filtered_audio_count = int((q.get("filtered_audio_count") or ["0"])[0])
+                    filtered_other_count = int((q.get("filtered_other_count") or ["0"])[0])
+                    detected_models = [s.strip() for s in (q.get("detected_models") or [""])[0].split(",") if s.strip()][:24]
+                    avg_rssi_dbm = int((q.get("avg_rssi_dbm") or ["-65"])[0])
+                    scan_radius_m = int((q.get("scan_radius_m") or ["50"])[0])
+                except ValueError:
+                    return self._json({"status": "rejected", "verified": False, "reason": "invalid_params"}, code=400)
+                self._json(
+                    crowd_service.record_verified_ping(
+                        device_id=device_id,
+                        device_label=device_label,
+                        lat=lat,
+                        lon=lon,
+                        speed_kmh=speed_kmh,
+                        accuracy_m=accuracy_m,
+                        network_type=network_type,
+                        ble_count=ble_count,
+                        ble_static_count=ble_static,
+                        ble_moving_count=ble_moving,
+                        bt_classic_count=bt_classic_count,
+                        wifi_mobile_count=wifi_mobile_count,
+                        wifi_hotspot_count=wifi_hotspot_count,
+                        wifi_p2p_count=wifi_p2p_count,
+                        wifi_lan_count=wifi_lan_count,
+                        wifi_ap_count=wifi_ap_count,
+                        filtered_routers_count=filtered_routers_count,
+                        filtered_audio_count=filtered_audio_count,
+                        filtered_other_count=filtered_other_count,
+                        detected_models=detected_models,
+                        wifi_static_count=wifi_static,
+                        wifi_moving_count=wifi_moving,
+                        cell_rsrp_dbm=cell_rsrp_dbm,
+                        cell_rsrq_db=cell_rsrq_db,
+                        cell_load_percent=cell_load_percent,
+                        cell_tower_count=cell_tower_count,
+                        cell_network_type=cell_network_type,
+                        avg_rssi_dbm=avg_rssi_dbm,
+                        scan_radius_m=scan_radius_m,
+                    )
+                )
+            elif path in ("/api/crowd/report", "/api/v1/crowd/report"):
+                self._json({"status": "ok"})
+            elif path in ("/api/crowd/vote", "/api/v1/crowd/vote"):
+                self._json({"status": "ok"})
             elif path in ("/api/admin/r2/overview", "/api/v1/admin/r2/overview"):
                 try:
                     self._json(cloud_connector.get_r2_overview())
@@ -158,6 +252,13 @@ def make_api_handler(service: StreamService):
             elif path in ("/api/admin/r2/analytics", "/api/v1/admin/r2/analytics"):
                 try:
                     self._json(cloud_connector.compute_r2_analytics())
+                except Exception as exc:
+                    self._json({"error": str(exc)}, code=500)
+            elif path in ("/api/admin/r2/presign-batch", "/api/v1/admin/r2/presign-batch"):
+                prefix = (q.get("prefix") or [""])[0]
+                try:
+                    items = cloud_connector.generate_r2_presigned_urls(prefix=prefix)
+                    self._json({"bucket": settings.s3_bucket, "prefix": prefix or "", "count": len(items), "items": items})
                 except Exception as exc:
                     self._json({"error": str(exc)}, code=500)
             elif path in ("/api/admin/r2/download-zip", "/api/v1/admin/r2/download-zip"):
@@ -259,6 +360,61 @@ def make_api_handler(service: StreamService):
             except Exception as exc:
                 self._json({"error": str(exc)}, code=500)
 
+        def do_POST(self):
+            u = urlparse(self.path)
+            q = parse_qs(u.query)
+            path = u.path.rstrip("/") or "/"
+            if path in ("/api/admin/r2/purge", "/api/v1/admin/r2/purge"):
+                if not self._is_authorized(q):
+                    return self._json({"error": "unauthorized"}, code=401)
+                return self._handle_r2_purge()
+            if path in ("/api/admin/r2/enable-cors", "/api/v1/admin/r2/enable-cors"):
+                if not self._is_authorized(q):
+                    return self._json({"error": "unauthorized"}, code=401)
+                try:
+                    return self._json(cloud_connector.enable_r2_cors())
+                except Exception as exc:
+                    return self._json({"error": str(exc)}, code=500)
+            if path in ("/api/crowd/ping", "/api/v1/crowd/ping"):
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                    res = crowd_service.record_verified_ping(
+                        device_id=str(body.get("device_id") or ""),
+                        device_label=str(body.get("device_label") or ""),
+                        lat=float(body.get("lat") or 0.0),
+                        lon=float(body.get("lon") or 0.0),
+                        speed_kmh=float(body.get("speed_kmh") or 0.0),
+                        accuracy_m=float(body.get("accuracy_m") or 20.0),
+                        network_type=str(body.get("network_type") or "NATIVE_MULTI_RADIO"),
+                        ble_count=int(body["ble_count"]) if "ble_count" in body and body["ble_count"] is not None else 0,
+                        ble_static_count=int(body["ble_static_count"]) if "ble_static_count" in body and body["ble_static_count"] is not None else None,
+                        ble_moving_count=int(body["ble_moving_count"]) if "ble_moving_count" in body and body["ble_moving_count"] is not None else None,
+                        bt_classic_count=int(body["bt_classic_count"]) if "bt_classic_count" in body and body["bt_classic_count"] is not None else 0,
+                        wifi_mobile_count=int(body["wifi_mobile_count"]) if "wifi_mobile_count" in body and body["wifi_mobile_count"] is not None else 0,
+                        wifi_hotspot_count=int(body["wifi_hotspot_count"]) if "wifi_hotspot_count" in body and body["wifi_hotspot_count"] is not None else 0,
+                        wifi_p2p_count=int(body["wifi_p2p_count"]) if "wifi_p2p_count" in body and body["wifi_p2p_count"] is not None else 0,
+                        wifi_lan_count=int(body["wifi_lan_count"]) if "wifi_lan_count" in body and body["wifi_lan_count"] is not None else 0,
+                        wifi_ap_count=int(body["wifi_ap_count"]) if "wifi_ap_count" in body and body["wifi_ap_count"] is not None else 0,
+                        filtered_routers_count=int(body["filtered_routers_count"]) if "filtered_routers_count" in body and body["filtered_routers_count"] is not None else 0,
+                        filtered_audio_count=int(body["filtered_audio_count"]) if "filtered_audio_count" in body and body["filtered_audio_count"] is not None else 0,
+                        filtered_other_count=int(body["filtered_other_count"]) if "filtered_other_count" in body and body["filtered_other_count"] is not None else 0,
+                        detected_models=[str(x)[:64] for x in (body.get("detected_models") or [])][:24] if isinstance(body.get("detected_models"), list) else [],
+                        wifi_static_count=int(body["wifi_static_count"]) if "wifi_static_count" in body and body["wifi_static_count"] is not None else None,
+                        wifi_moving_count=int(body["wifi_moving_count"]) if "wifi_moving_count" in body and body["wifi_moving_count"] is not None else None,
+                        cell_rsrp_dbm=int(body.get("cell_rsrp_dbm") or -85),
+                        cell_rsrq_db=int(body.get("cell_rsrq_db") or -9),
+                        cell_load_percent=int(body.get("cell_load_percent") or 0),
+                        cell_tower_count=int(body.get("cell_tower_count") or 0),
+                        cell_network_type=str(body.get("cell_network_type") or "4G_LTE"),
+                        avg_rssi_dbm=int(body.get("avg_rssi_dbm") or -65),
+                        scan_radius_m=int(body.get("scan_radius_m") or 50),
+                    )
+                    return self._json(res)
+                except (ValueError, KeyError):
+                    return self._json({"status": "rejected", "verified": False}, code=400)
+            self._json({"status": "ok"})
+
         def _handle_public_feed(
             self,
             q: dict[str, list[str]],
@@ -269,6 +425,7 @@ def make_api_handler(service: StreamService):
             layer = (q.get("layer") or [default_layer])[0]
             fmt = (q.get("format") or [default_format])[0].lower().strip()
             area = (q.get("area") or [None])[0]
+            city = (q.get("city") or [None])[0]
             event_type = (q.get("event_type") or [None])[0]
             lang = (q.get("lang") or [None])[0]
             try:
@@ -293,6 +450,7 @@ def make_api_handler(service: StreamService):
                             day=day,
                             layer=layer,
                             area=area,
+                            city=city,
                             event_type=event_type,
                             lang=lang,
                             recent_hours=recent_hours,
@@ -319,6 +477,7 @@ def make_api_handler(service: StreamService):
                 day=day,
                 layer=layer,
                 area=area,
+                city=city,
                 event_type=event_type,
                 lang=lang,
                 recent_hours=recent_hours,
@@ -337,6 +496,7 @@ def make_api_handler(service: StreamService):
 
         def _handle_sse_alerts(self, q: dict[str, list[str]]) -> None:
             day = (q.get("date") or ["latest"])[0]
+            city = (q.get("city") or [None])[0]
             has_route = "cur_lat" in q and "cur_lon" in q and "dest_lat" in q and "dest_lon" in q
             try:
                 cur_lat = float((q.get("cur_lat") or ["23.7461"])[0])
@@ -359,12 +519,10 @@ def make_api_handler(service: StreamService):
             try:
                 for _ in range(120):
                     if has_route:
-                        payload = service.get_route_alerts(day, cur_lat, cur_lon, dest_lat, dest_lon, todo, radius_km)
-                        map_data = service.get_map_alerts(day)
-                        payload["map_alerts"] = map_data["alerts"]
+                        payload = service.get_route_alerts(day, cur_lat, cur_lon, dest_lat, dest_lon, todo, radius_km, include_map=True, city=city)
                         event_name = "route_alerts"
                     else:
-                        payload = service.get_map_alerts(day)
+                        payload = service.get_map_alerts(day, city=city)
                         event_name = "map_alerts"
 
                     sig = (payload.get("date"), payload.get("layers", {}).get("bronze", {}).get("record_count"))
@@ -384,6 +542,8 @@ def make_api_handler(service: StreamService):
 
 def create_server(logdir: Path | None = None, port: int = settings.api_port, host: str = settings.api_host) -> ThreadingHTTPServer:
     service = StreamService(primary_logdir=logdir)
+    archive_service = R2ArchiveService(logs_dir=service.primary_logdir)
+    start_r2_archive_worker(archive_service, interval_seconds=3600)
     # Pre-warm latest Medallion Lakehouse snapshot so first mobile request is instant
     try:
         snap = service.get_lakehouse_elt("latest")
@@ -395,7 +555,7 @@ def create_server(logdir: Path | None = None, port: int = settings.api_port, hos
         )
     except Exception as exc:
         print(f"[BigWarn ELT] Warmup skipped: {exc}")
-    return ThreadingHTTPServer((host, port), make_api_handler(service))
+    return ThreadingHTTPServer((host, port), make_api_handler(service, archive_service))
 
 
 def start_api_in_thread(logdir: Path | None = None, port: int = settings.api_port) -> str:

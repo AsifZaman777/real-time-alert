@@ -2,7 +2,7 @@
   "expo": {
     "name": "BigWarn",
     "slug": "bigwarn-mobile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -25,10 +25,24 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
+        "ACCESS_WIFI_STATE",
+        "CHANGE_WIFI_STATE",
+        "ACCESS_NETWORK_STATE",
+        "CHANGE_NETWORK_STATE",
+        "NEARBY_WIFI_DEVICES",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_SCAN",
+        "BLUETOOTH_CONNECT",
+        "BLUETOOTH_ADVERTISE",
         "VIBRATE"
       ],
-      "package": "com.bigwarn.edge"
+      "package": "com.bigwarn.edge",
+      "versionCode": 3
     },
+    "plugins": [
+      "./plugins/withBigWarnMultiRadio.js"
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }

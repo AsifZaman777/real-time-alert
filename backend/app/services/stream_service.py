@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from backend.app.core.config import BACKEND_ROOT, PROJECT_ROOT, active_two_day_window, now_dhaka, settings
 from backend.app.services.route_service import filter_alerts_for_route
-from backend.ingestion.enrichment.taxonomy import extract_disruption_tags
+from backend.ingestion.enrichment.taxonomy import AREA_METADATA, TAG_VERSION, extract_disruption_tags
 from backend.ingestion.sources.registry import get_all_sources_metadata
 from backend.lakehouse.elt.cloud_lakehouse import cloud_connector
 from backend.lakehouse.elt.medallion_manager import MedallionLakehouseManager
@@ -183,15 +183,26 @@ class StreamService:
                         continue
                     try:
                         obj = json.loads(line)
-                        if enrich_legacy and obj and ("event_types" not in obj or "locations" not in obj):
-                            tags = extract_disruption_tags(
-                                obj.get("headline", ""),
-                                obj.get("description", ""),
-                                obj.get("body", ""),
+                        if obj:
+                            raw_locs = obj.get("locations") or []
+                            has_invalid_loc = any(loc not in AREA_METADATA for loc in raw_locs)
+                            needs_retag = (
+                                "event_types" not in obj
+                                or "locations" not in obj
+                                or obj.get("tag_version", 1) < TAG_VERSION
+                                or has_invalid_loc
                             )
-                            obj.update(tags)
-                            obj.setdefault("lang", "en")
-                            obj.setdefault("word_count", len((obj.get("body") or obj.get("description") or "").split()))
+                            if (enrich_legacy or has_invalid_loc) and needs_retag:
+                                tags = extract_disruption_tags(
+                                    obj.get("headline", ""),
+                                    obj.get("description", ""),
+                                    obj.get("body", ""),
+                                )
+                                obj.update(tags)
+                                obj.setdefault("lang", "en")
+                                obj.setdefault("word_count", len((obj.get("body") or obj.get("description") or "").split()))
+                            elif raw_locs:
+                                obj["locations"] = [loc for loc in raw_locs if loc in AREA_METADATA]
                         items.append(obj)
                     except ValueError:
                         items.append(None)
@@ -210,6 +221,11 @@ class StreamService:
             except OSError:
                 pass
 
+        configured_sources = get_all_sources_metadata()
+        host_to_key = {
+            s["host"].lower().removeprefix("www."): s["key"]
+            for s in configured_sources
+        }
         seen_stats: dict[str, dict[str, int]] = {}
         seen_candidates = [
             self.primary_logdir.parent / "seen_urls.json",
@@ -222,13 +238,17 @@ class StreamService:
                     raw = json.loads(cand.read_text(encoding="utf-8"))
                     if isinstance(raw, dict):
                         for k, status in raw.items():
-                            site_prefix = (
-                                k.split(":", 1)[0]
-                                if ":" in k and not k.startswith("http")
-                                else (urlparse(k).netloc.lower().removeprefix("www.") if k.startswith("http") else "other")
-                            )
-                            bucket = seen_stats.setdefault(site_prefix, {})
                             st_key = str(status)
+                            if st_key in ("failed", "http_403", "robots"):
+                                continue
+                            if ":" in k and not k.startswith("http"):
+                                site_prefix = k.split(":", 1)[0]
+                            elif k.startswith("http"):
+                                h = urlparse(k).netloc.lower().removeprefix("www.")
+                                site_prefix = host_to_key.get(h, h)
+                            else:
+                                site_prefix = "other"
+                            bucket = seen_stats.setdefault(site_prefix, {})
                             bucket[st_key] = bucket.get(st_key, 0) + 1
                     break
                 except (OSError, ValueError):
@@ -238,7 +258,7 @@ class StreamService:
             "date": day,
             "log_lines": lines,
             "seen_stats": seen_stats,
-            "configured_sources": get_all_sources_metadata(),
+            "configured_sources": configured_sources,
         }
 
     def read_48h_rolling_items(self, ref_day: str, enrich_legacy: bool = False) -> list[dict[str, Any]]:
@@ -318,13 +338,36 @@ class StreamService:
                 return d
         return self.today_str()
 
-    def get_map_alerts(self, day: str | None = None) -> dict[str, Any]:
+    @staticmethod
+    def _filter_by_city(alerts: list[dict[str, Any]], city: str | None) -> list[dict[str, Any]]:
+        if not city:
+            return alerts
+        c_norm = city.strip().lower()
+        if not c_norm or c_norm in ("all", "all bd", "bangladesh"):
+            return alerts
+        return [
+            a for a in alerts
+            if str(a.get("city") or "").strip().lower() == c_norm
+            or str(a.get("area") or "").strip().lower() == c_norm
+        ]
+
+    def get_available_cities(self, day: str | None = None) -> dict[str, Any]:
         snapshot = self.get_lakehouse_elt(day or "latest")
         return {
             "date": snapshot["date"],
+            "cities": snapshot.get("available_cities", []),
+        }
+
+    def get_map_alerts(self, day: str | None = None, city: str | None = None) -> dict[str, Any]:
+        snapshot = self.get_lakehouse_elt(day or "latest")
+        alerts = self._filter_by_city(snapshot["gold_alerts"], city)
+        return {
+            "date": snapshot["date"],
+            "city_filter": city or "ALL",
             "layers": snapshot["layers"],
-            "total_alerts": len(snapshot["gold_alerts"]),
-            "alerts": snapshot["gold_alerts"],
+            "available_cities": snapshot.get("available_cities", []),
+            "total_alerts": len(alerts),
+            "alerts": alerts,
             "area_metadata": snapshot["area_metadata"],
         }
 
@@ -338,10 +381,12 @@ class StreamService:
         todo: str = "",
         radius_km: float = 2.5,
         include_map: bool = False,
+        city: str | None = None,
     ) -> dict[str, Any]:
         snapshot = self.get_lakehouse_elt(day or "latest")
+        city_alerts = self._filter_by_city(snapshot["gold_alerts"], city)
         filtered = filter_alerts_for_route(
-            gold_alerts=snapshot["gold_alerts"],
+            gold_alerts=city_alerts,
             cur_lat=cur_lat,
             cur_lon=cur_lon,
             dest_lat=dest_lat,
@@ -351,11 +396,13 @@ class StreamService:
         )
         result = {
             "date": snapshot["date"],
+            "city_filter": city or "ALL",
             "layers": snapshot["layers"],
+            "available_cities": snapshot.get("available_cities", []),
             **filtered,
         }
         if include_map:
-            result["map_alerts"] = snapshot["gold_alerts"]
+            result["map_alerts"] = city_alerts
         return result
 
     def get_public_feed(
@@ -363,6 +410,7 @@ class StreamService:
         day: str | None = "latest",
         layer: str = "gold",
         area: str | None = None,
+        city: str | None = None,
         event_type: str | None = None,
         lang: str | None = None,
         recent_hours: float | None = None,
@@ -405,13 +453,18 @@ class StreamService:
             layer_norm = "gold"
             records = list(snapshot.get("gold_alerts", []))
 
-        # Apply optional filters (area, event_type, lang, recent_hours)
+        # Apply optional filters (area, city, event_type, lang, recent_hours)
         filtered: list[dict[str, Any]] = []
         area_q = area.strip().lower() if area else None
+        city_q = city.strip().lower() if city and city.strip().lower() not in ("all", "all bd", "bangladesh") else None
         ev_q = event_type.strip().lower() if event_type else None
         lang_q = lang.strip().lower() if lang else None
 
         for rec in records:
+            if city_q:
+                rec_city = str(rec.get("city") or rec.get("parent_city") or "").lower()
+                if city_q != rec_city:
+                    continue
             if area_q:
                 rec_area = str(rec.get("area") or rec.get("primary_area") or "").lower()
                 rec_locs = [str(x).lower() for x in (rec.get("locations") or [])]

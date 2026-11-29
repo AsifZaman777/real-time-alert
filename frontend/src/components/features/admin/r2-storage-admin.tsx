@@ -62,11 +62,6 @@ export function R2StorageAdmin() {
   const [purgingTarget, setPurgingTarget] = useState<string | null>(null);
   const [folderDeleteConfirm, setFolderDeleteConfirm] = useState<string | null>(null);
 
-  const directApiBase = useMemo(() => {
-    if (overview?.direct_api_base) return overview.direct_api_base;
-    return "/backend-api";
-  }, [overview]);
-
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
     setErrorMsg(null);
@@ -108,11 +103,11 @@ export function R2StorageAdmin() {
 
   const downloadZipUrl = (prefix = "") => {
     const q = prefix ? `?prefix=${encodeURIComponent(prefix)}` : "";
-    return `${directApiBase}/v1/admin/r2/download-zip${q}`;
+    return `/api/r2/download-zip${q}`;
   };
 
-  const downloadFileUrl = (key: string) =>
-    `${directApiBase}/v1/admin/r2/download-file?key=${encodeURIComponent(key)}`;
+  const downloadFileUrl = (key: string, streamMode = false) =>
+    `/api/r2/download-file?key=${encodeURIComponent(key)}${streamMode ? "&mode=stream" : ""}`;
 
   const handleZipDownload = (prefix: string, bytes: number, label: string) => {
     if (bytes > MAX_ZIP_BYTES) {
@@ -162,6 +157,22 @@ export function R2StorageAdmin() {
 
     setSyncingToPc(true);
     const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
+
+    // Best-effort: enable R2 bucket GET/HEAD CORS + fetch direct CDN presigned URLs for zero-limit speed
+    const presignedMap = new Map<string, string>();
+    try {
+      await fetch("/api/r2/enable-cors", { method: "POST" });
+      const pRes = await fetch("/api/r2/presign-batch", { cache: "no-store" });
+      if (pRes.ok) {
+        const pJson = await pRes.json();
+        for (const it of pJson.items || []) {
+          if (it.key && it.url) presignedMap.set(it.key, it.url);
+        }
+      }
+    } catch {
+      // Fallback to authenticated /api/r2/download-file stream seamlessly
+    }
+
     let doneFiles = 0;
     let doneBytes = 0;
     let skipped = 0;
@@ -235,7 +246,18 @@ export function R2StorageAdmin() {
           continue;
         }
 
-        const resp = await fetch(downloadFileUrl(item.key));
+        const directUrl = presignedMap.get(item.key);
+        let resp: Response | null = null;
+        if (directUrl) {
+          try {
+            resp = await fetch(directUrl);
+          } catch {
+            resp = null;
+          }
+        }
+        if (!resp || !resp.ok || !resp.body) {
+          resp = await fetch(downloadFileUrl(item.key, true));
+        }
         if (!resp.ok || !resp.body) {
           throw new Error(`Failed downloading ${item.key} (HTTP ${resp.status})`);
         }

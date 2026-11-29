@@ -14,7 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.core.config import active_two_day_window, settings
-from backend.ingestion.enrichment.taxonomy import AREA_METADATA, extract_disruption_tags
+from backend.app.services.crowd_service import crowd_service
+from backend.ingestion.enrichment.dynamic_geocoder import get_dynamic_cache_snapshot, resolve_area_metadata
+from backend.ingestion.enrichment.taxonomy import AREA_METADATA, TAG_VERSION, extract_disruption_tags
 from backend.lakehouse.elt.cloud_lakehouse import cloud_connector
 
 DHAKA_TZ = timezone(timedelta(hours=6))
@@ -108,13 +110,25 @@ class MedallionLakehouseManager:
             cache_k = item.get("url") or item.get("headline") or ""
             tags = self._tag_cache.get(cache_k) if cache_k else None
             if tags is None:
-                if "location_events" in item and isinstance(item.get("location_events"), dict):
+                raw_locs = item.get("locations") or []
+                has_only_valid_locs = bool(raw_locs) and all(loc in AREA_METADATA for loc in raw_locs)
+                if (
+                    item.get("tag_version", 1) >= TAG_VERSION
+                    and has_only_valid_locs
+                    and "location_events" in item
+                    and isinstance(item.get("location_events"), dict)
+                ):
+                    valid_loc_events = {
+                        k: v for k, v in item.get("location_events", {}).items() if k in AREA_METADATA
+                    }
                     tags = {
+                        "tag_version": item.get("tag_version", TAG_VERSION),
                         "event_types": item.get("event_types", []),
-                        "locations": item.get("locations", []),
-                        "location_events": item.get("location_events", {}),
+                        "locations": [loc for loc in raw_locs if loc in AREA_METADATA],
+                        "location_events": valid_loc_events,
+                        "parent_city": item.get("parent_city"),
                         "time_windows": item.get("time_windows", []),
-                        "is_disruption": item.get("is_disruption", False),
+                        "is_disruption": bool(item.get("is_disruption", False) and valid_loc_events),
                     }
                 else:
                     tags = extract_disruption_tags(
@@ -130,14 +144,20 @@ class MedallionLakehouseManager:
             if not item.get("is_disruption") or not item.get("event_types") or not item.get("locations"):
                 continue
 
-            locs = item.get("locations") or []
+            locs = [loc for loc in (item.get("locations") or []) if loc in AREA_METADATA]
+            if not locs:
+                continue
             ev_types = item.get("event_types") or []
-            location_events: dict[str, list[str]] = item.get("location_events") or {
-                loc: ev_types for loc in locs
+            parent_city = item.get("parent_city")
+            raw_loc_events = item.get("location_events") or {}
+            location_events: dict[str, list[str]] = {
+                loc: (raw_loc_events.get(loc) or ev_types)
+                for loc in locs
+                if loc in AREA_METADATA
             }
 
             primary_loc = locs[0]
-            coords = AREA_METADATA.get(primary_loc, {"lat": 23.8103, "lon": 90.4125, "city": "Dhaka"})
+            coords = resolve_area_metadata(primary_loc, AREA_METADATA, fallback_city=parent_city)
 
             norm_ts, age_min, is_recent = _normalize_article_ts(
                 item.get("published"),
@@ -159,11 +179,9 @@ class MedallionLakehouseManager:
 
             # Group into Gold corroborated disruption clusters by exact (area -> bound_event_types)
             for loc, bound_events in location_events.items():
-                if loc not in AREA_METADATA:
-                    continue
+                c_meta = resolve_area_metadata(loc, AREA_METADATA, fallback_city=parent_city)
                 for ev in bound_events:
                     cluster_id = f"{day}:{loc}:{ev}"
-                    c_meta = AREA_METADATA[loc]
                     item_ts = norm_ts
                     cluster = event_clusters.setdefault(
                         cluster_id,
@@ -174,6 +192,7 @@ class MedallionLakehouseManager:
                             "city": c_meta["city"],
                             "lat": c_meta["lat"],
                             "lon": c_meta["lon"],
+                            "is_dynamic_area": bool(c_meta.get("dynamic")),
                             "event_type": ev,
                             "sources": set(),
                             "languages": set(),
@@ -226,8 +245,14 @@ class MedallionLakehouseManager:
                 a.pop("_sort_ts", None)
 
             num_sources = len(cl["sources"])
-            # Veracity / Credibility score: base 0.45 + 0.18 per distinct source + 0.08 bilingual corroboration
-            credibility_score = min(0.99, round(0.45 + 0.18 * num_sources + (0.08 if len(cl["languages"]) > 1 else 0.0), 2))
+            cluster_age = int(cl.get("min_age_minutes", 9999))
+            cluster_is_recent = cluster_age <= MAX_RECENT_MINUTES
+
+            # Veracity / Credibility score based purely on newspaper/portal corroboration
+            credibility_score = min(
+                0.99,
+                round(0.45 + 0.18 * num_sources + (0.08 if len(cl["languages"]) > 1 else 0.0), 2),
+            )
             veracity_percent = int(round(credibility_score * 100))
             if num_sources >= 3:
                 status = "VERIFIED (Multi-Source)"
@@ -241,8 +266,6 @@ class MedallionLakehouseManager:
 
             severity, color = EVENT_SEVERITY.get(cl["event_type"], ("MODERATE", "#6B7280"))
             source_word = "newspaper/portal" if num_sources == 1 else "newspapers/portals"
-            cluster_age = int(cl.get("min_age_minutes", 9999))
-            cluster_is_recent = cluster_age <= MAX_RECENT_MINUTES
 
             gold_alerts.append(
                 {
@@ -252,6 +275,7 @@ class MedallionLakehouseManager:
                     "city": cl["city"],
                     "lat": cl["lat"],
                     "lon": cl["lon"],
+                    "is_dynamic_area": cl.get("is_dynamic_area", False),
                     "event_type": cl["event_type"],
                     "severity": severity,
                     "color": color,
@@ -293,6 +317,27 @@ class MedallionLakehouseManager:
         self._persist_snapshot_async(day, raw_items, silver_records, gold_alerts)
         d1, d2 = active_two_day_window(day)
 
+        city_counts: dict[str, dict[str, Any]] = {}
+        for g in gold_alerts:
+            c = str(g.get("city") or "Bangladesh").strip()
+            entry = city_counts.setdefault(
+                c,
+                {
+                    "city": c,
+                    "alert_count": 0,
+                    "lat": AREA_METADATA.get(c, {}).get("lat", g.get("lat", 23.8103)),
+                    "lon": AREA_METADATA.get(c, {}).get("lon", g.get("lon", 90.4125)),
+                },
+            )
+            entry["alert_count"] += 1
+        available_cities = sorted(city_counts.values(), key=lambda x: (-x["alert_count"], x["city"]))
+
+        combined_area_meta = {
+            k: {"lat": v["lat"], "lon": v["lon"], "city": v["city"]} for k, v in AREA_METADATA.items()
+        }
+        for k, v in get_dynamic_cache_snapshot().items():
+            combined_area_meta.setdefault(k, {"lat": v["lat"], "lon": v["lon"], "city": v["city"]})
+
         return {
             "date": day,
             "window": f"2d_cycle ({d1} to {d2})",
@@ -318,10 +363,9 @@ class MedallionLakehouseManager:
                     "confirmed_multi_source": sum(1 for g in gold_alerts if g["source_count"] >= 2),
                 },
             },
+            "available_cities": available_cities,
             "gold_alerts": gold_alerts,
-            "area_metadata": {
-                k: {"lat": v["lat"], "lon": v["lon"], "city": v["city"]} for k, v in AREA_METADATA.items()
-            },
+            "area_metadata": combined_area_meta,
         }
 
     def _format_txt_report(
@@ -367,21 +411,51 @@ class MedallionLakehouseManager:
         self, cycle_label: str, ref_day: str, raw_items: list[dict[str, Any]]
     ) -> tuple[Path, bool]:
         """
-        Before clearing a completed (>2-day / 48h) window locally, exports all Gold, Silver,
-        and Bronze layers into a timestamped .txt archive and pushes it synchronously to R2.
+        Before clearing a completed (>2-day / 48h) retention window locally, exports all
+        Gold, Silver, and Bronze data into a date + timestamp folder in Cloudflare R2:
+          retention_archives/date=<cycle_label>/ts=<YYYY-MM-DD_HH-MM-SS>/
+            ├── gold/gold_alerts_<cycle_label>_<ts>.json
+            ├── silver/silver_disruptions_<cycle_label>_<ts>.jsonl
+            ├── bronze/bronze_articles_<cycle_label>_<ts>.jsonl
+            └── summary/medallion_2day_<cycle_label>_<ts>.txt
         """
         now_dt = datetime.now(DHAKA_TZ)
-        ts_slug = now_dt.strftime("%Y%m%d_%H%M%S")
+        ts_slug = now_dt.strftime("%Y-%m-%d_%H-%M-%S")
         silver_records, gold_alerts = self._compute_layers(raw_items, ref_day)
         report_txt = self._format_txt_report(
             cycle_label, raw_items, silver_records, gold_alerts, now_dt.isoformat()
         )
         self.archive_48h_dir.mkdir(parents=True, exist_ok=True)
+
         txt_path = self.archive_48h_dir / f"medallion_2day_{cycle_label}_{ts_slug}.txt"
+        gold_path = self.archive_48h_dir / f"gold_alerts_{cycle_label}_{ts_slug}.json"
+        silver_path = self.archive_48h_dir / f"silver_disruptions_{cycle_label}_{ts_slug}.jsonl"
+        bronze_path = self.archive_48h_dir / f"bronze_articles_{cycle_label}_{ts_slug}.jsonl"
+
         txt_path.write_text(report_txt, encoding="utf-8")
+        gold_path.write_text(json.dumps(gold_alerts, ensure_ascii=False, indent=2), encoding="utf-8")
+        silver_path.write_text(
+            "\n".join(json.dumps(s, ensure_ascii=False) for s in silver_records) + ("\n" if silver_records else ""),
+            encoding="utf-8",
+        )
+        bronze_path.write_text(
+            "\n".join(json.dumps(b, ensure_ascii=False) for b in raw_items) + ("\n" if raw_items else ""),
+            encoding="utf-8",
+        )
+
+        r2_prefix = f"retention_archives/date={cycle_label}/ts={ts_slug}"
         uploaded = cloud_connector.upload_files_sync([
-            (f"archives/{cycle_label}/{txt_path.name}", txt_path, "text/plain; charset=utf-8")
+            (f"{r2_prefix}/gold/{gold_path.name}", gold_path, "application/json"),
+            (f"{r2_prefix}/silver/{silver_path.name}", silver_path, "application/x-ndjson"),
+            (f"{r2_prefix}/bronze/{bronze_path.name}", bronze_path, "application/x-ndjson"),
+            (f"{r2_prefix}/summary/{txt_path.name}", txt_path, "text/plain; charset=utf-8"),
         ])
+
+        # Clean temporary staging copies after successful R2 upload
+        if uploaded:
+            for tmp_p in (gold_path, silver_path, bronze_path):
+                tmp_p.unlink(missing_ok=True)
+
         return txt_path, uploaded
 
     def _persist_snapshot_async(

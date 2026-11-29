@@ -7,6 +7,56 @@ export interface AlertArticle {
   ingested_at?: string;
 }
 
+export interface CrowdMetrics {
+  is_verified?: boolean;
+  verification_basis?: string;
+  verified_gps_devices?: number;
+  verified_news_sources?: number;
+  verified_articles?: number;
+  total_mobiles?: number;
+  peak_threshold?: number;
+  exceeds_peak?: boolean;
+  mobiles_stuck?: number;
+  mobiles_moving?: number;
+  stuck_percent?: number;
+  moving_percent?: number;
+  avg_speed_kmh?: number;
+  heat_intensity?: number;
+  intensity_label?: string;
+  heat_points?: number[][];
+}
+
+export interface VerifiedHeatmapZone extends CrowdMetrics {
+  area: string;
+  city?: string;
+  lat: number;
+  lon: number;
+  scanner_nodes_count?: number;
+  ble_peers_count?: number;
+  bt_classic_count?: number;
+  wifi_mobile_count?: number;
+  wifi_hotspot_count?: number;
+  wifi_p2p_count?: number;
+  wifi_lan_count?: number;
+  wifi_ap_count?: number;
+  filtered_routers_count?: number;
+  filtered_audio_count?: number;
+  filtered_other_count?: number;
+  detected_models?: string[];
+  cell_rsrp_dbm?: number;
+  cell_rsrq_db?: number;
+  cell_load_percent?: number;
+  cell_tower_count?: number;
+  cell_network_type?: string;
+  mobility_state?: "STATIC" | "SLOW_MOVING" | "MOVING" | string;
+  crowd_pattern?: string;
+  avg_rssi_dbm?: number;
+  density_per_100m2?: number;
+  cluster_count?: number;
+  sources?: string[];
+  has_news?: boolean;
+}
+
 export interface GoldAlert {
   cluster_id: string;
   date: string;
@@ -30,6 +80,9 @@ export interface GoldAlert {
   last_updated?: string;
   age_minutes?: number;
   is_recent_3h?: boolean;
+  is_pre_news_crowd?: boolean;
+  alert_origin?: "PRE_NEWS_CROWD" | "NEWS_AND_CROWD" | string;
+  crowd_metrics?: CrowdMetrics;
   sample_headline: string;
   articles: AlertArticle[];
   on_route?: boolean;
@@ -56,6 +109,8 @@ export interface DangerRoadSegment {
   veracity_summary: string;
   tooltip_lat: number;
   tooltip_lon: number;
+  event_lat?: number;
+  event_lon?: number;
   coords: number[][];
 }
 
@@ -74,8 +129,17 @@ export interface LakehouseLayerStats {
   };
 }
 
+export interface CitySummary {
+  city: string;
+  alert_count: number;
+  lat: number;
+  lon: number;
+}
+
 export interface RouteAlertResponse {
   date: string;
+  city_filter?: string;
+  available_cities?: CitySummary[];
   layers: LakehouseLayerStats;
   route: {
     cur_lat: number;
@@ -103,6 +167,8 @@ export interface RouteAlertResponse {
 
 export interface MapAlertResponse {
   date: string;
+  city_filter?: string;
+  available_cities?: CitySummary[];
   layers: LakehouseLayerStats;
   total_alerts: number;
   alerts: GoldAlert[];

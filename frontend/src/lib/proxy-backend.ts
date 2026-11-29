@@ -10,19 +10,14 @@ export function hasLocalStreamFiles(): boolean {
 
 export function getRemoteBackendUrl(): string | null {
   const envUrl = (
+    process.env.BIGWARN_FEED_URL ||
     process.env.BIGWARN_API_URL ||
-    process.env.NEXT_PUBLIC_BIGWARN_API_URL ||
     ""
   )
     .trim()
     .replace(/\/+$/, "");
 
-  if (envUrl) return envUrl;
-  // On Vercel or serverless without local log files, default to Render public stream
-  if (!hasLocalStreamFiles()) {
-    return "https://real-time-alert-wuvs.onrender.com";
-  }
-  return null;
+  return envUrl || null;
 }
 
 export async function fetchFromRemoteBackend(endpointPath: string): Promise<any | null> {
@@ -31,9 +26,15 @@ export async function fetchFromRemoteBackend(endpointPath: string): Promise<any 
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
+    const headers: Record<string, string> = {};
+    const token = (process.env.BIGWARN_FEED_TOKEN || "").trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     const res = await fetch(`${base}${endpointPath}`, {
       cache: "no-store",
       signal: controller.signal,
+      headers,
     });
     clearTimeout(timer);
     if (!res.ok) return null;
@@ -46,6 +47,7 @@ export async function fetchFromRemoteBackend(endpointPath: string): Promise<any 
 export function resolveR2BackendCandidates(): string[] {
   const candidates: string[] = [];
   const envUrl = (
+    process.env.BIGWARN_FEED_URL ||
     process.env.BIGWARN_API_URL ||
     process.env.NEXT_PUBLIC_BIGWARN_API_URL ||
     process.env.BIGWARN_BACKEND_URL ||
@@ -61,12 +63,27 @@ export function resolveR2BackendCandidates(): string[] {
   return Array.from(new Set(candidates));
 }
 
+function buildBackendAuthHeaders(extra?: HeadersInit): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (extra) {
+    new Headers(extra).forEach((v, k) => {
+      headers[k] = v;
+    });
+  }
+  const token = (process.env.BIGWARN_FEED_TOKEN || "").trim();
+  if (token && !headers["Authorization"] && !headers["authorization"]) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export async function fetchFromR2Backend(
   endpointPath: string,
   init?: RequestInit & { timeoutMs?: number }
 ): Promise<{ base: string; status: number; ok: boolean; data: any } | null> {
   const timeoutMs = init?.timeoutMs ?? 25000;
   const candidates = resolveR2BackendCandidates();
+  const headers = buildBackendAuthHeaders(init?.headers);
   for (const base of candidates) {
     try {
       const controller = new AbortController();
@@ -74,6 +91,7 @@ export async function fetchFromR2Backend(
       const timer = setTimeout(() => controller.abort(), perTimeout);
       const res = await fetch(`${base}${endpointPath}`, {
         ...init,
+        headers,
         cache: "no-store",
         signal: controller.signal,
       });
@@ -84,9 +102,33 @@ export async function fetchFromR2Backend(
       } catch {
         data = { error: `HTTP ${res.status}` };
       }
-      // If local backend gave a route 404 (stale server), keep trying next candidate only on connection fail or 404
       if (res.status === 404 && candidates.length > 1) continue;
       return { base, status: res.status, ok: res.ok, data };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+export async function streamFromR2Backend(
+  endpointPath: string,
+  timeoutMs = 120000
+): Promise<{ base: string; response: Response } | null> {
+  const candidates = resolveR2BackendCandidates();
+  const headers = buildBackendAuthHeaders();
+  for (const base of candidates) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const res = await fetch(`${base}${endpointPath}`, {
+        headers,
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.status === 404 && candidates.length > 1) continue;
+      return { base, response: res };
     } catch {
       continue;
     }

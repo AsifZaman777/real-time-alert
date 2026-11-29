@@ -179,7 +179,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
             </p>
           </CardHeader>
           <CardContent className="space-y-3 pt-2 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block font-medium text-muted-foreground">
                   📍 Current Live Area
@@ -260,7 +260,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
             />
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="mb-1 block text-[11px] text-muted-foreground">
                   Destination Area

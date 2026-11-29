@@ -59,6 +59,34 @@ export interface DebugPayload {
   configured_sources?: ConfiguredSource[];
 }
 
+export interface CrowdMetrics {
+  h3_index?: string;
+  h3_resolution?: number;
+  gathering_size: number;
+  online_devices?: number;
+  dbscan_core_devices?: number;
+  ambient_noise_devices?: number;
+  devices_per_100m?: number;
+  baseline_size: number;
+  surge_ratio: number;
+  z_score_sigma?: number;
+  is_normal_hub_crowd?: boolean;
+  avg_speed_kmh: number;
+  stuck_percent?: number;
+  moving_percent?: number;
+  mobility_state?: string;
+  dwell_minutes?: number;
+  gathering_radius_m: number;
+  citizen_reports: number;
+  confirm_votes: number;
+  clear_votes: number;
+  crowd_weight_bonus: number;
+  crowd_weight_percent: number;
+  pre_news_lead_minutes: number;
+  crowd_status: string;
+  is_pre_news_crowd: boolean;
+}
+
 export interface GoldAlertCluster {
   cluster_id: string;
   date: string;
@@ -75,6 +103,8 @@ export interface GoldAlertCluster {
   time_windows: string[];
   first_reported: string | null;
   last_updated: string | null;
+  is_pre_news_crowd?: boolean;
+  crowd_metrics?: CrowdMetrics;
   sample_headline: string;
   articles: Array<{
     headline: string;
@@ -86,8 +116,37 @@ export interface GoldAlertCluster {
   }>;
 }
 
+export interface CloudLakehouseMeta {
+  provider?: string;
+  cloud_enabled?: boolean;
+  bronze_uri?: string;
+  silver_uri?: string;
+  gold_uri?: string;
+  last_sync_at?: string;
+  sync_status?: string;
+  last_error?: string | null;
+}
+
+export interface LakehouseArchiveStatus {
+  r2_configured?: boolean;
+  bucket?: string;
+  retention_hours?: number;
+  r2_folder_schema?: string;
+  local_log_files?: Array<{ name: string; size_bytes: number }>;
+  last_run?: {
+    last_checked_at?: string;
+    archive_timestamp_folder?: string;
+    prune_cutoff_date?: string;
+    uploaded?: string[];
+    pruned?: string[];
+    errors?: string[];
+  };
+}
+
 export interface LakehouseSnapshot {
   date: string;
+  window?: string;
+  cloud_lakehouse?: CloudLakehouseMeta;
   layers: {
     bronze: {
       table: string;
@@ -111,6 +170,10 @@ export interface LakehouseSnapshot {
   };
   gold_alerts: GoldAlertCluster[];
   area_metadata: Record<string, { lat: number; lon: number; city: string }>;
+  rolling_48h_window?: string;
+  rolling_48h_layers?: LakehouseSnapshot["layers"];
+  rolling_48h_gold_alerts?: GoldAlertCluster[];
+  archive_status?: LakehouseArchiveStatus;
 }
 
 export interface EdgeTodoItem {
