@@ -193,7 +193,7 @@ function BigWarnAppContent() {
   const [showPlacesTray, setShowPlacesTray] = useState<boolean>(false);
   const [helpMenuOpen, setHelpOpen] = useState<boolean>(false);
   const [drawerSnap, setDrawerSnap] = useState<DrawerSnap>("off");
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>("route");
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("all");
   const [selectedArea, setSelectedArea] = useState<string | null>(null);
   const [focusCoords, setFocusCoords] = useState<{
     lat: number;
@@ -795,6 +795,7 @@ function BigWarnAppContent() {
     setDestination(null);
     setTodoText("");
     setPinMode(false);
+    setShowAllOnMap(true);
     setRouteAlerts([]);
     setRouteDistKm(0);
     setRouteDurationMin(0);
@@ -906,7 +907,8 @@ function BigWarnAppContent() {
     [sortedRouteAlerts]
   );
 
-  const visibleMapAlerts = showAllOnMap ? enrichedAllMapAlerts : sortedRouteAlerts;
+  const visibleMapAlerts =
+    !destination || showAllOnMap ? enrichedAllMapAlerts : sortedRouteAlerts;
   const activeDrawerAlerts =
     drawerTab === "route" ? sortedRouteAlerts : sortedAllAlerts;
 
@@ -1248,15 +1250,17 @@ function BigWarnAppContent() {
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          onPress={() => setShowAllOnMap((v) => !v)}
-          style={styles.mapPillBtn}
-        >
-          <Ionicons name="layers-outline" size={14} color="#475569" />
-          <Text style={styles.mapPillText}>
-            {showAllOnMap ? t("allAreas") : t("routeOnly")}
-          </Text>
-        </TouchableOpacity>
+        {destination !== null && (
+          <TouchableOpacity
+            onPress={() => setShowAllOnMap((v) => !v)}
+            style={styles.mapPillBtn}
+          >
+            <Ionicons name="layers-outline" size={14} color="#475569" />
+            <Text style={styles.mapPillText}>
+              {showAllOnMap ? t("allAreas") : t("routeOnly")}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Gesture-Driven Draggable Bottom Drawer */}
@@ -1270,7 +1274,11 @@ function BigWarnAppContent() {
         halfHeight={layout.drawerHalfHeight}
         collapsedHeight={layout.drawerCollapsedHeight}
         maxWidth={layout.isTablet ? layout.maxCardWidth : undefined}
-        title={`${sortedRouteAlerts.length} ${t("drawerRouteAlerts")}`}
+        title={
+          destination
+            ? `${sortedRouteAlerts.length} ${t("drawerRouteAlerts")}`
+            : `${sortedAllAlerts.length} ${t("drawerAllAlerts")}`
+        }
         badgeText={`${allMapAlerts.length} ${t("drawerAcrossMap")}`}
         subtitle={
           drawerSnap === "off"

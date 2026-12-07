@@ -1041,6 +1041,9 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
       }
 
       // 2. Google Maps-style Red Teardrop Destination Pin (only moves via Pin button or search; removable via Unpin)
+      const markersSig = (markers || []).map(function(m) {
+        return m.area + ':' + m.clusterCount + ':' + (m.onRoute ? '1' : '0') + ':' + m.color;
+      }).join('|');
       let activeDangerAreas = {};
       if (!destination || typeof destination.lat !== 'number' || typeof destination.lon !== 'number') {
         lastDestSig = '';
@@ -1087,9 +1090,6 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
         }
 
         // 3. Render Road Navigation Route + Red Road Stretches + Interactive Red Dots
-        const markersSig = (markers || []).map(function(m) {
-          return m.area + ':' + m.clusterCount + ':' + (m.onRoute ? '1' : '0') + ':' + m.color;
-        }).join('|');
         const polyLen = (routeGeometry && routeGeometry.polyline) ? routeGeometry.polyline.length : 0;
         const dangerKeys = (routeGeometry && routeGeometry.danger_segments)
           ? routeGeometry.danger_segments.map(function(d) { return d.area + ':' + d.event_type; }).join('|')
