@@ -64,6 +64,7 @@ spark_checkpoints/
 # Streaming Data Lake Storage (Ignore large bulk crawls & delta tables, preserve folder structure)
 backend/data/logs/*.log
 backend/data/logs/*.jsonl
+backend/data/crowd/*.jsonl
 backend/data/lakehouse/**
 backend/lakehouse/storage/**
 backend/data/seen_urls.json

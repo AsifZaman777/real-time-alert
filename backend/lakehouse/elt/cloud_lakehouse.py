@@ -210,6 +210,86 @@ class CloudLakehouseConnector:
             pass
         return restored
 
+    @staticmethod
+    def _merge_crowd_jsonl(remote_bytes: bytes, local_target: Path) -> tuple[int, str]:
+        """Merges R2 crowd telemetry JSONL records with local file, deduplicated by device + timestamp."""
+        seen: set[str] = set()
+        records: list[tuple[float, str]] = []
+        for raw_text in (
+            remote_bytes.decode("utf-8", errors="replace"),
+            local_target.read_text(encoding="utf-8", errors="replace") if local_target.exists() else "",
+        ):
+            for ln in raw_text.splitlines():
+                ln = ln.strip()
+                if not ln:
+                    continue
+                try:
+                    obj = json.loads(ln)
+                    key = f"{obj.get('device_id','')}|{obj.get('recorded_at','')}|{obj.get('ts','')}"
+                    sort_ts = float(obj.get("ts") or 0.0)
+                except (ValueError, TypeError):
+                    key = ln
+                    sort_ts = 0.0
+                if key not in seen:
+                    seen.add(key)
+                    records.append((sort_ts, json.dumps(obj, ensure_ascii=False) if isinstance(locals().get("obj"), dict) else ln))
+        records.sort(key=lambda item: item[0])
+        lines = [item[1] for item in records]
+        return len(lines), ("\n".join(lines) + "\n" if lines else "")
+
+    def restore_crowd_from_cloud(
+        self, crowd_dir: Path, profiles_path: Path, active_days: list[str] | None = None
+    ) -> int:
+        """Restores crowd telemetry JSONL files and aggregated area profiles from R2 on startup."""
+        if not self.is_cloud_enabled:
+            return 0
+        crowd_dir.mkdir(parents=True, exist_ok=True)
+        profiles_path.parent.mkdir(parents=True, exist_ok=True)
+        restored = 0
+
+        try:
+            prof_bytes = self._download_bytes("crowd/gold/crowd_area_profiles.json")
+            if prof_bytes:
+                remote_prof = json.loads(prof_bytes.decode("utf-8"))
+                local_prof = (
+                    json.loads(profiles_path.read_text(encoding="utf-8"))
+                    if profiles_path.exists()
+                    else {}
+                )
+                r_areas = remote_prof.get("areas") if isinstance(remote_prof, dict) else {}
+                l_areas = local_prof.get("areas") if isinstance(local_prof, dict) else {}
+                r_total = sum(int(p.get("sample_count", 0)) for p in (r_areas or {}).values() if isinstance(p, dict))
+                l_total = sum(int(p.get("sample_count", 0)) for p in (l_areas or {}).values() if isinstance(p, dict))
+                if r_total > l_total:
+                    profiles_path.write_text(prof_bytes.decode("utf-8"), encoding="utf-8")
+                    restored += 1
+        except Exception:
+            pass
+
+        days = active_days or list(active_two_day_window())
+        for day in days:
+            local_target = crowd_dir / f"crowd_telemetry_{day}.jsonl"
+            try:
+                data = self._download_bytes(f"crowd/raw/crowd_telemetry_{day}.jsonl")
+                if not data:
+                    continue
+                count, merged_text = self._merge_crowd_jsonl(data, local_target)
+                local_cnt = sum(
+                    1
+                    for ln in (
+                        local_target.read_text(encoding="utf-8", errors="replace").splitlines()
+                        if local_target.exists()
+                        else []
+                    )
+                    if ln.strip()
+                )
+                if count > local_cnt and merged_text:
+                    local_target.write_text(merged_text, encoding="utf-8")
+                    restored += 1
+            except Exception:
+                continue
+        return restored
+
     def _download_bytes(self, remote_key: str) -> bytes | None:
         if self.provider == "azure_adls":
             if settings.azure_storage_sas_url:
@@ -260,6 +340,8 @@ class CloudLakehouseConnector:
         parts = set(low.split("/"))
         if name == "seen_urls.json" or "state" in parts:
             return "state"
+        if "crowd" in parts or name.startswith("crowd_telemetry_") or name == "crowd_area_profiles.json":
+            return "crowd"
         if "gold" in parts or name.startswith("gold_alerts"):
             return "gold"
         if "silver" in parts or name.startswith("silver_disruptions"):
@@ -385,7 +467,7 @@ class CloudLakehouseConnector:
 
             d = o["date"]
             d_entry = date_map.setdefault(
-                d, {"raw_bytes": 0, "bronze_bytes": 0, "silver_bytes": 0, "gold_bytes": 0, "archive_bytes": 0, "total_bytes": 0, "files": 0}
+                d, {"raw_bytes": 0, "bronze_bytes": 0, "silver_bytes": 0, "gold_bytes": 0, "crowd_bytes": 0, "archive_bytes": 0, "total_bytes": 0, "files": 0}
             )
             d_entry["files"] += 1
             d_entry["total_bytes"] += o["size"]
@@ -397,6 +479,8 @@ class CloudLakehouseConnector:
                 d_entry["silver_bytes"] += o["size"]
             elif layer == "gold":
                 d_entry["gold_bytes"] += o["size"]
+            elif layer == "crowd":
+                d_entry["crowd_bytes"] += o["size"]
             elif layer == "archives":
                 d_entry["archive_bytes"] += o["size"]
 
@@ -459,6 +543,8 @@ class CloudLakehouseConnector:
         raw_articles_total = 0
         bronze_records_total = 0
         silver_records_total = 0
+        crowd_pings_total = 0
+        crowd_tracked_areas = 0
         total_words = 0
         raw_total_words = 0
         seen_urls_total = 0
@@ -506,7 +592,7 @@ class CloudLakehouseConnector:
             layer = self._classify_layer(key)
             d = o["date"]
             d_stat = daily_stats.setdefault(
-                d, {"date": d, "raw_articles": 0, "bronze_articles": 0, "silver_disruptions": 0, "gold_clusters": 0, "bytes": 0}
+                d, {"date": d, "raw_articles": 0, "bronze_articles": 0, "silver_disruptions": 0, "gold_clusters": 0, "crowd_pings": 0, "bytes": 0}
             )
             d_stat["bytes"] += o["size"]
 
@@ -529,7 +615,7 @@ class CloudLakehouseConnector:
                 r_date, r_ts = rm.group(1), rm.group(2)
                 if r_ts != latest_retention_ts.get(r_date) or (layer, r_date) in primary_layer_dates:
                     continue
-            elif layer in ("gold", "silver", "bronze"):
+            elif layer in ("gold", "silver", "bronze", "crowd"):
                 primary_layer_dates.add((layer, d))
 
             if (time.monotonic() - t0) > max_scan_seconds:
@@ -562,6 +648,11 @@ class CloudLakehouseConnector:
                                 source_counts[str(src)] += 1
                             for lng in cl.get("languages") or []:
                                 lang_counts[str(lng).lower()] += 1
+                elif layer == "crowd" and o["name"] == "crowd_area_profiles.json":
+                    prof_data = json.loads(body.read().decode("utf-8", errors="replace"))
+                    if isinstance(prof_data, dict):
+                        areas_obj = prof_data.get("areas") if isinstance(prof_data.get("areas"), dict) else {}
+                        crowd_tracked_areas = max(crowd_tracked_areas, len(areas_obj))
                 elif layer == "state" and o["name"] == "seen_urls.json":
                     seen_data = json.loads(body.read().decode("utf-8", errors="replace"))
                     if isinstance(seen_data, dict):
@@ -591,6 +682,9 @@ class CloudLakehouseConnector:
                         elif layer == "raw_streams":
                             raw_articles_total += 1
                             d_stat["raw_articles"] += 1
+                        elif layer == "crowd":
+                            crowd_pings_total += 1
+                            d_stat["crowd_pings"] += 1
 
                         # Parse full JSON attributes on up to 3500 lines per huge file to keep R2 analytics fast
                         if parsed_lines < 3500:
@@ -658,6 +752,8 @@ class CloudLakehouseConnector:
                 "distinct_areas": len(area_counts),
                 "seen_urls_total": seen_urls_total,
                 "archive_txt_count": len(archives_list),
+                "crowd_pings_total": crowd_pings_total,
+                "crowd_tracked_areas": crowd_tracked_areas,
             },
             "veracity_tiers": dict(veracity_tiers),
             "by_language": [{"lang": k, "count": v} for k, v in lang_counts.most_common()],

@@ -248,6 +248,15 @@ class R2ArchiveService:
                 targets.append((raw_p, f"{ts_folder}/logs/{raw_p.name}", ext == "jsonl"))
                 targets.append((raw_p, f"logs/{y}/{mo}/{d}/{raw_p.name}", False))
 
+        crowd_dir = self.logs_dir.parent / "crowd"
+        crowd_raw = crowd_dir / f"crowd_telemetry_{day_str}.jsonl"
+        if crowd_raw.exists():
+            targets.append((crowd_raw, f"{ts_folder}/crowd/{crowd_raw.name}", False))
+            targets.append((crowd_raw, f"crowd/raw/{crowd_raw.name}", False))
+        crowd_profiles = self.lakehouse.gold_dir / "crowd_area_profiles.json"
+        if crowd_profiles.exists():
+            targets.append((crowd_profiles, "crowd/gold/crowd_area_profiles.json", False))
+
         uploaded_keys: list[str] = []
         errors: list[str] = []
         all_required_ok = True
@@ -301,6 +310,7 @@ class R2ArchiveService:
             (self.lakehouse.bronze_dir, "bronze_articles_"),
             (self.lakehouse.silver_dir, "silver_disruptions_"),
             (self.lakehouse.gold_dir, "gold_alerts_"),
+            (self.logs_dir.parent / "crowd", "crowd_telemetry_"),
         ):
             if layer_dir.exists():
                 for p in layer_dir.iterdir():
@@ -331,6 +341,7 @@ class R2ArchiveService:
                     self.lakehouse.silver_dir / f"silver_disruptions_{day_str}.jsonl",
                     self.lakehouse.gold_dir / f"gold_alerts_{day_str}.json",
                     self.lakehouse.archive_48h_dir / f"stream_48h_{day_str}.txt",
+                    self.logs_dir.parent / "crowd" / f"crowd_telemetry_{day_str}.jsonl",
                 ]
 
                 if dry_run:

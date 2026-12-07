@@ -281,6 +281,19 @@ class StreamService:
         else:
             _, items = self.read_items(resolved_day, after=0, enrich_legacy=False)
         snapshot = self.lakehouse.build_medallion_snapshot(items, resolved_day)
+        try:
+            try:
+                from app.services.crowd_service import crowd_service
+            except ImportError:
+                from backend.app.services.crowd_service import crowd_service
+            active_areas = {
+                str(al["area"]).strip()
+                for al in (snapshot.get("gold_alerts") or [])
+                if isinstance(al, dict) and al.get("is_recent_3h") and al.get("area")
+            }
+            crowd_service.set_active_news_areas(active_areas)
+        except Exception:
+            pass
         return snapshot
 
     def get_lakehouse_elt(self, day: str) -> dict[str, Any]:

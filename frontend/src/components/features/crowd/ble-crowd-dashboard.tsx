@@ -100,6 +100,85 @@ export interface BleCrowdSnapshot {
   heatmaps: BleHeatmapZone[];
 }
 
+export interface CrowdHourlyBucket {
+  hour: number;
+  label: string;
+  samples: number;
+  avg_devices: number;
+  max_devices: number;
+  avg_cell_load: number;
+  static_pct: number;
+  exceeds_count: number;
+}
+
+export interface CrowdAreaAnalytics {
+  area: string;
+  city: string;
+  sample_count: number;
+  unique_scanners_count: number;
+  first_seen_iso?: string;
+  last_seen_iso?: string;
+  peak_threshold: number;
+  suggested_adaptive_threshold: number;
+  avg_devices: number;
+  p50_devices: number;
+  p90_devices: number;
+  max_devices: number;
+  avg_ble_peers: number;
+  avg_wifi_mobile: number;
+  avg_cell_load_percent: number;
+  avg_speed_kmh: number;
+  avg_static_percent: number;
+  avg_filtered_routers: number;
+  avg_filtered_audio: number;
+  avg_filtered_other: number;
+  avg_filtered_devices: number;
+  exceeds_peak_count: number;
+  exceeds_peak_percent: number;
+  uncorroborated_peak_count: number;
+  corroborated_peak_count: number;
+  false_alert_risk_score: number;
+  false_alert_risk_tier: "HIGH" | "MODERATE" | "LOW" | string;
+  false_alert_reasons: string[];
+  peak_hour_dhaka: number | null;
+  hourly_profile: CrowdHourlyBucket[];
+}
+
+export interface CrowdStorageFile {
+  filename: string;
+  date: string;
+  records: number;
+  bytes: number;
+  r2_key: string;
+}
+
+export interface CrowdAnalyticsPayload {
+  status: string;
+  updated_at?: string;
+  summary: {
+    tracked_areas_count: number;
+    total_primary_pings: number;
+    busiest_area: string | null;
+    busiest_area_avg_devices: number;
+    high_false_alert_areas_count: number;
+    moderate_false_alert_areas_count: number;
+    primary_files_count: number;
+    primary_bytes_total: number;
+    telemetry_dates: string[];
+  };
+  busiest_areas: CrowdAreaAnalytics[];
+  false_alert_candidates: CrowdAreaAnalytics[];
+  areas: CrowdAreaAnalytics[];
+  storage_files: CrowdStorageFile[];
+}
+
+function formatBytesCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 type DeviceKind = "phone" | "router" | "audio" | "tv_pc";
 
 function parseDetectedModelEntry(raw: string): {
@@ -243,6 +322,10 @@ function DeviceModelsBreakdown({
 
 export function BleCrowdDashboard() {
   const [snapshot, setSnapshot] = useState<BleCrowdSnapshot | null>(null);
+  const [analytics, setAnalytics] = useState<CrowdAnalyticsPayload | null>(null);
+  const [exportDate, setExportDate] = useState<string>("all");
+  const [exportArea, setExportArea] = useState<string>("");
+  const [selectedProfileArea, setSelectedProfileArea] = useState<string>("");
   const [expandedDevices, setExpandedDevices] = useState<Record<string, boolean>>({});
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -263,12 +346,48 @@ export function BleCrowdDashboard() {
     } catch {}
   }, []);
 
-  // Poll active mobile app users' BLE crowd telemetry every 5 seconds (read-only on web)
+  const fetchCrowdAnalytics = useCallback(async () => {
+    try {
+      const res = await fetch("/api/crowd/analytics", { cache: "no-store" });
+      if (res.ok) {
+        const data: CrowdAnalyticsPayload = await res.json();
+        setAnalytics(data);
+      }
+    } catch {}
+  }, []);
+
+  // Poll live BLE crowd every 5s and durable baseline analytics every 15s
   useEffect(() => {
     fetchCrowdSnapshot();
+    fetchCrowdAnalytics();
     const timer = setInterval(fetchCrowdSnapshot, 5000);
-    return () => clearInterval(timer);
-  }, [fetchCrowdSnapshot]);
+    const analyticsTimer = setInterval(fetchCrowdAnalytics, 15000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(analyticsTimer);
+    };
+  }, [fetchCrowdSnapshot, fetchCrowdAnalytics]);
+
+  const activeProfileArea = useMemo(() => {
+    const list = analytics?.busiest_areas ?? [];
+    if (!list.length) return null;
+    if (selectedProfileArea) {
+      const matched = list.find((a) => a.area === selectedProfileArea);
+      if (matched) return matched;
+    }
+    return list[0];
+  }, [analytics, selectedProfileArea]);
+
+  const handleDownloadPrimary = useCallback(
+    (fmt: "jsonl" | "csv" | "json") => {
+      const qs = new URLSearchParams();
+      if (exportDate && exportDate !== "all") qs.set("date", exportDate);
+      if (exportArea.trim()) qs.set("area", exportArea.trim());
+      qs.set("format", fmt);
+      window.location.href = `/api/crowd/export?${qs.toString()}`;
+    },
+    [exportDate, exportArea]
+  );
 
   const mapHtml = useMemo(
     () => `<!DOCTYPE html>
@@ -899,6 +1018,366 @@ export function BleCrowdDashboard() {
               </tbody>
             </table>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Primary Crowd Telemetry Baselines, Busiest Areas & False-Alert Profiler */}
+      <Card>
+        <CardHeader className="pb-2">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-bold text-[#ecebe6] flex items-center gap-2">
+                <span>Primary Crowd Characteristics &amp; False-Alert Profiler</span>
+                <Badge variant="outline">
+                  {analytics?.summary?.total_primary_pings ?? 0} Stored Pings
+                </Badge>
+              </CardTitle>
+              <p className="text-xs text-[#9a988f] mt-1">
+                Persistent primary hardware telemetry archived daily to{" "}
+                <code>crowd_telemetry_YYYY-MM-DD.jsonl</code> &amp; Cloudflare R2 (
+                <code>crowd/raw/</code> + <code>crowd/gold/</code>). Ranks{" "}
+                <strong className="text-[#ecebe6]">busiest areas</strong> and{" "}
+                <strong className="text-[#ecebe6]">false-alert prone hotspots</strong>{" "}
+                from ambient noise, chronic static dwell, and uncorroborated spikes.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={exportDate}
+                onChange={(e) => setExportDate(e.target.value)}
+                aria-label="Filter export date"
+                className="h-8 rounded-md border border-[#2e312e] bg-[#161816] px-2 text-xs text-[#ecebe6]"
+              >
+                <option value="all">All Dates</option>
+                {(analytics?.summary?.telemetry_dates ?? []).map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={exportArea}
+                onChange={(e) => setExportArea(e.target.value)}
+                aria-label="Filter export area"
+                className="h-8 rounded-md border border-[#2e312e] bg-[#161816] px-2 text-xs text-[#ecebe6]"
+              >
+                <option value="">All Areas</option>
+                {(analytics?.areas ?? []).map((a) => (
+                  <option key={a.area} value={a.area}>
+                    {a.area}
+                  </option>
+                ))}
+              </select>
+
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleDownloadPrimary("jsonl")}
+                className="h-8 text-xs"
+              >
+                Download JSONL
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleDownloadPrimary("csv")}
+                className="h-8 text-xs"
+              >
+                Download CSV
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={fetchCrowdAnalytics}
+                className="h-8 text-xs"
+              >
+                Refresh Baselines
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {/* Analytics Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-lg border border-[#2e312e] bg-[#1c1e1c] px-3 py-2.5">
+              <div className="text-[11px] font-medium text-[#9a988f]">
+                Tracked Areas
+              </div>
+              <div className="text-xl font-bold text-[#ecebe6] mt-0.5">
+                {analytics?.summary?.tracked_areas_count ?? 0}
+              </div>
+              <div className="text-[10.5px] text-[#9a988f]">
+                {analytics?.summary?.primary_files_count ?? 0} day file(s) •{" "}
+                {formatBytesCompact(analytics?.summary?.primary_bytes_total ?? 0)}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#2e312e] bg-[#1c1e1c] px-3 py-2.5">
+              <div className="text-[11px] font-medium text-[#9a988f]">
+                Busiest Area
+              </div>
+              <div className="text-base font-bold text-amber-300 mt-0.5 truncate">
+                {analytics?.summary?.busiest_area || "—"}
+              </div>
+              <div className="text-[10.5px] text-[#9a988f]">
+                Avg {analytics?.summary?.busiest_area_avg_devices ?? 0} devices/scan
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-red-900/40 bg-red-950/15 px-3 py-2.5">
+              <div className="text-[11px] font-medium text-red-400">
+                High False-Alert Risk
+              </div>
+              <div className="text-xl font-bold text-red-300 mt-0.5">
+                {analytics?.summary?.high_false_alert_areas_count ?? 0}
+              </div>
+              <div className="text-[10.5px] text-[#9a988f]">
+                Need adaptive threshold bump
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-amber-900/40 bg-amber-950/15 px-3 py-2.5">
+              <div className="text-[11px] font-medium text-amber-400">
+                Moderate False-Alert Risk
+              </div>
+              <div className="text-xl font-bold text-amber-300 mt-0.5">
+                {analytics?.summary?.moderate_false_alert_areas_count ?? 0}
+              </div>
+              <div className="text-[10.5px] text-[#9a988f]">
+                Periodic static rush spikes
+              </div>
+            </div>
+          </div>
+
+          {/* Two-Column Analysis: Busiest Areas vs False-Alert Prone Hotspots */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {/* Busiest Areas Ranking */}
+            <div className="rounded-lg border border-[#2e312e] bg-[#161816] overflow-hidden">
+              <div className="px-3 py-2.5 border-b border-[#2e312e] flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                  Busiest Areas Baseline (Historical)
+                </span>
+                <span className="text-[11px] text-[#9a988f]">
+                  Click row for 24h profile
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#1c1e1c] text-[#9a988f] text-[10.5px] uppercase">
+                    <tr>
+                      <th className="p-2">Area</th>
+                      <th className="p-2 text-right">Avg / P90 / Max</th>
+                      <th className="p-2 text-right">BLE+WiFi</th>
+                      <th className="p-2 text-right">4G Load</th>
+                      <th className="p-2 text-right">Peak Hr</th>
+                      <th className="p-2 text-right">Pings</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#2e312e]">
+                    {(analytics?.busiest_areas ?? []).slice(0, 12).map((row) => {
+                      const isSelected = activeProfileArea?.area === row.area;
+                      return (
+                        <tr
+                          key={row.area}
+                          onClick={() => setSelectedProfileArea(row.area)}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected ? "bg-sky-950/30" : "hover:bg-[#1c1e1c]"
+                          }`}
+                        >
+                          <td className="p-2">
+                            <div className="font-semibold text-[#ecebe6]">
+                              {row.area}
+                            </div>
+                            <div className="text-[10px] text-[#9a988f]">
+                              {row.city} • {row.avg_speed_kmh} km/h
+                            </div>
+                          </td>
+                          <td className="p-2 text-right font-mono">
+                            <span className="font-bold text-amber-300">
+                              {row.avg_devices}
+                            </span>{" "}
+                            <span className="text-[#9a988f]">
+                              / {row.p90_devices} / {row.max_devices}
+                            </span>
+                          </td>
+                          <td className="p-2 text-right font-mono text-sky-300">
+                            {row.avg_ble_peers} / {row.avg_wifi_mobile}
+                          </td>
+                          <td className="p-2 text-right font-mono text-[#ecebe6]">
+                            {row.avg_cell_load_percent}%
+                          </td>
+                          <td className="p-2 text-right font-mono text-[#9a988f]">
+                            {row.peak_hour_dhaka !== null
+                              ? `${String(row.peak_hour_dhaka).padStart(2, "0")}:00`
+                              : "—"}
+                          </td>
+                          <td className="p-2 text-right font-mono text-[#ecebe6]">
+                            {row.sample_count}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {(analytics?.busiest_areas ?? []).length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="p-6 text-center text-xs text-[#9a988f]"
+                        >
+                          No primary crowd pings recorded yet. Once mobile scans arrive, persistent per-area baselines will populate automatically.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* False-Alert Prone Places */}
+            <div className="rounded-lg border border-[#2e312e] bg-[#161816] overflow-hidden">
+              <div className="px-3 py-2.5 border-b border-[#2e312e] flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  False-Alert Prone Locations &amp; Threshold Calibration
+                </span>
+                <span className="text-[11px] text-[#9a988f]">
+                  Score 0–100
+                </span>
+              </div>
+              <div className="divide-y divide-[#2e312e] max-h-[380px] overflow-y-auto">
+                {(analytics?.false_alert_candidates ?? [])
+                  .slice(0, 12)
+                  .map((row) => {
+                    const tierVariant =
+                      row.false_alert_risk_tier === "HIGH"
+                        ? "destructive"
+                        : row.false_alert_risk_tier === "MODERATE"
+                        ? "warning"
+                        : "success";
+                    return (
+                      <div
+                        key={row.area}
+                        onClick={() => setSelectedProfileArea(row.area)}
+                        className="p-3 hover:bg-[#1c1e1c] cursor-pointer space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-xs text-[#ecebe6]">
+                              {row.area}
+                            </span>
+                            <Badge variant={tierVariant}>
+                              {row.false_alert_risk_tier} ({row.false_alert_risk_score})
+                            </Badge>
+                          </div>
+                          <div className="font-mono text-[11px] text-[#9a988f]">
+                            Threshold:{" "}
+                            <span className="text-[#ecebe6]">
+                              {row.peak_threshold}
+                            </span>{" "}
+                            →{" "}
+                            <span className="text-emerald-300 font-bold">
+                              Suggest {row.suggested_adaptive_threshold}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-[11px] text-[#9a988f] flex flex-wrap gap-3 font-mono">
+                          <span>
+                            Noise filtered/scan:{" "}
+                            <strong className="text-[#ecebe6]">
+                              {row.avg_filtered_devices}
+                            </strong>
+                          </span>
+                          <span>
+                            Static:{" "}
+                            <strong className="text-[#ecebe6]">
+                              {row.avg_static_percent}%
+                            </strong>
+                          </span>
+                          <span>
+                            Uncorroborated peaks:{" "}
+                            <strong className="text-amber-300">
+                              {row.uncorroborated_peak_count}/
+                              {row.exceeds_peak_count}
+                            </strong>
+                          </span>
+                        </div>
+
+                        <ul className="space-y-0.5 text-[11px] text-[#c7c5bc]">
+                          {(row.false_alert_reasons ?? []).map((reason, idx) => (
+                            <li key={idx}>• {reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                {(analytics?.false_alert_candidates ?? []).length === 0 && (
+                  <div className="p-6 text-center text-xs text-[#9a988f]">
+                    False-alert risk diagnostics will appear after crowd telemetry samples are collected.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Selected Area 24-Hour Dhaka Crowd Pattern */}
+          {activeProfileArea && activeProfileArea.hourly_profile.length > 0 && (
+            <div className="rounded-lg border border-[#2e312e] bg-[#161816] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[#ecebe6]">
+                  24h Dhaka Hourly Baseline — {activeProfileArea.area} (
+                  {activeProfileArea.city})
+                </div>
+                <div className="text-[11px] font-mono text-[#9a988f]">
+                  P50: {activeProfileArea.p50_devices} • P90:{" "}
+                  {activeProfileArea.p90_devices} • Max:{" "}
+                  {activeProfileArea.max_devices} devices
+                </div>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-1.5">
+                {activeProfileArea.hourly_profile.map((hb) => (
+                  <div
+                    key={hb.hour}
+                    className="rounded border border-[#2e312e] bg-[#1c1e1c] px-2 py-1.5 text-center"
+                  >
+                    <div className="font-mono text-[10px] text-[#9a988f]">
+                      {hb.label}
+                    </div>
+                    <div className="font-mono text-xs font-bold text-amber-300">
+                      {hb.avg_devices} avg
+                    </div>
+                    <div className="font-mono text-[9.5px] text-[#9a988f]">
+                      max {hb.max_devices} ({hb.samples}x)
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Primary Daily Telemetry Files List */}
+          {(analytics?.storage_files ?? []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9a988f]">
+              <span className="font-semibold text-[#ecebe6]">
+                Primary Telemetry Files:
+              </span>
+              {(analytics?.storage_files ?? []).slice(0, 7).map((sf) => (
+                <button
+                  key={sf.filename}
+                  type="button"
+                  onClick={() => {
+                    setExportDate(sf.date);
+                    window.location.href = `/api/crowd/export?date=${encodeURIComponent(sf.date)}&format=jsonl`;
+                  }}
+                  className="rounded border border-[#2e312e] bg-[#1c1e1c] hover:border-sky-500/60 px-2 py-1 font-mono text-[10.5px] text-[#ecebe6] transition-colors"
+                  title={`Download ${sf.filename} (${sf.r2_key})`}
+                >
+                  {sf.filename} • {sf.records} pings • {formatBytesCompact(sf.bytes)}
+                </button>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

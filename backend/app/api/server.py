@@ -174,6 +174,28 @@ def make_api_handler(service: StreamService, archive_service: R2ArchiveService |
                 self._handle_public_feed(q, default_format="sse", default_layer="silver")
             elif path in ("/api/crowd/heatmap", "/api/v1/crowd/heatmap"):
                 self._json(crowd_service.get_live_crowd_snapshot())
+            elif path in ("/api/crowd/analytics", "/api/v1/crowd/analytics"):
+                self._json(crowd_service.get_crowd_analytics())
+            elif path in ("/api/crowd/export", "/api/v1/crowd/export"):
+                day = (q.get("date") or [""])[0]
+                if day and day.lower() != "all" and not DAY_RE.match(day):
+                    return self._send(400, b"bad date", "text/plain")
+                area_filter = (q.get("area") or [""])[0]
+                fmt = (q.get("format") or ["jsonl"])[0]
+                payload_bytes, ctype, filename = crowd_service.export_primary_telemetry(
+                    day=day or None,
+                    area=area_filter or None,
+                    fmt=fmt,
+                )
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Length", str(len(payload_bytes)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Expose-Headers", "Content-Disposition, Content-Length")
+                self.end_headers()
+                self.wfile.write(payload_bytes)
             elif path in ("/api/crowd/ping", "/api/v1/crowd/ping"):
                 try:
                     device_id = (q.get("device_id") or [""])[0]
@@ -544,6 +566,14 @@ def create_server(logdir: Path | None = None, port: int = settings.api_port, hos
     service = StreamService(primary_logdir=logdir)
     archive_service = R2ArchiveService(logs_dir=service.primary_logdir)
     start_r2_archive_worker(archive_service, interval_seconds=3600)
+    try:
+        restored_crowd = cloud_connector.restore_crowd_from_cloud(
+            crowd_service.crowd_dir, crowd_service.profiles_path
+        )
+        if restored_crowd > 0:
+            crowd_service.reload_profiles()
+    except Exception:
+        pass
     # Pre-warm latest Medallion Lakehouse snapshot so first mobile request is instant
     try:
         snap = service.get_lakehouse_elt("latest")
