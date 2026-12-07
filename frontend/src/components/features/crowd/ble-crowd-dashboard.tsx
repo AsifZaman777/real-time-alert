@@ -328,6 +328,7 @@ export function BleCrowdDashboard() {
   const [selectedProfileArea, setSelectedProfileArea] = useState<string>("");
   const [expandedDevices, setExpandedDevices] = useState<Record<string, boolean>>({});
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const snapshotInFlightRef = useRef<boolean>(false);
 
   const toggleExpandedDevice = useCallback((deviceId: string) => {
     setExpandedDevices((prev) => ({
@@ -337,13 +338,18 @@ export function BleCrowdDashboard() {
   }, []);
 
   const fetchCrowdSnapshot = useCallback(async () => {
+    if (snapshotInFlightRef.current) return;
+    snapshotInFlightRef.current = true;
     try {
       const res = await fetch("/api/crowd", { cache: "no-store" });
       if (res.ok) {
         const data: BleCrowdSnapshot = await res.json();
         setSnapshot(data);
       }
-    } catch {}
+    } catch {
+    } finally {
+      snapshotInFlightRef.current = false;
+    }
   }, []);
 
   const fetchCrowdAnalytics = useCallback(async () => {
@@ -356,11 +362,11 @@ export function BleCrowdDashboard() {
     } catch {}
   }, []);
 
-  // Poll live BLE crowd every 5s and durable baseline analytics every 15s
+  // Poll live BLE crowd every 2.5s and durable baseline analytics every 15s
   useEffect(() => {
     fetchCrowdSnapshot();
     fetchCrowdAnalytics();
-    const timer = setInterval(fetchCrowdSnapshot, 5000);
+    const timer = setInterval(fetchCrowdSnapshot, 2500);
     const analyticsTimer = setInterval(fetchCrowdAnalytics, 15000);
     return () => {
       clearInterval(timer);
@@ -448,6 +454,7 @@ export function BleCrowdDashboard() {
     const heatGroup = L.featureGroup().addTo(map);
     const markerGroup = L.featureGroup().addTo(map);
     const hud = document.getElementById('hud');
+    let activeHudArea = null;
 
     function esc(s) {
       return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -455,6 +462,7 @@ export function BleCrowdDashboard() {
 
     function showHud(z) {
       if (!hud || !z) return;
+      activeHudArea = z.area || null;
       const isStatic = z.mobility_state === 'STATIC' || (z.stuck_percent || 0) >= 65;
       const badgeBg = isStatic ? '#450A0A' : (z.mobility_state === 'SLOW_MOVING' ? '#FEF3C7' : '#DCFCE7');
       const badgeCol = isStatic ? '#FECACA' : (z.mobility_state === 'SLOW_MOVING' ? '#B45309' : '#15803D');
@@ -493,6 +501,7 @@ export function BleCrowdDashboard() {
     }
 
     map.on('click', function() {
+      activeHudArea = null;
       if (hud) hud.style.display = 'none';
     });
 
@@ -509,8 +518,12 @@ export function BleCrowdDashboard() {
       heatGroup.clearLayers();
       markerGroup.clearLayers();
       const pts = [];
+      let freshActiveZone = null;
 
       (heatmaps || []).forEach(function(z) {
+        if (activeHudArea && z.area === activeHudArea) {
+          freshActiveZone = z;
+        }
         const tier = getCrowdTier(z.total_mobiles || 1);
         const outerCol = tier.outer;
         const coreCol = tier.core;
@@ -564,6 +577,15 @@ export function BleCrowdDashboard() {
           maxZoom: 15,
           gradient: { 0.18: '#FDE68A', 0.38: '#F59E0B', 0.58: '#EA580C', 0.78: '#DC2626', 1.0: '#450A0A' }
         }).addTo(heatGroup);
+      }
+
+      if (activeHudArea && hud && hud.style.display !== 'none') {
+        if (freshActiveZone) {
+          showHud(freshActiveZone);
+        } else {
+          activeHudArea = null;
+          hud.style.display = 'none';
+        }
       }
     };
 

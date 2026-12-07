@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   FlatList,
   Modal,
   PanResponder,
@@ -228,8 +229,11 @@ function BigWarnAppContent() {
     })()
   );
   const hasRealGpsFixRef = useRef<boolean>(false);
+  const currentLocationRef = useRef<Coordinates>(DHAKA_PRESETS.Dhanmondi);
   const gpsSpeedKmhRef = useRef<number>(0);
   const gpsAccuracyMRef = useRef<number>(18);
+  const crowdSyncInFlightRef = useRef<boolean>(false);
+  const appStateRef = useRef<string>(AppState.currentState || "active");
 
   // Draggable Bottom Drawer Geometry & Gesture Physics
   const safeHeight = Math.max(windowHeight || 760, 560);
@@ -351,6 +355,7 @@ function BigWarnAppContent() {
 
   const applyPositionSample = useCallback(
     (pos: Location.LocationObject, flyTo: boolean = false) => {
+      const firstFix = !hasRealGpsFixRef.current;
       hasRealGpsFixRef.current = true;
       const rawSpeedMs = pos.coords.speed;
       if (typeof rawSpeedMs === "number" && rawSpeedMs >= 0) {
@@ -364,7 +369,13 @@ function BigWarnAppContent() {
         lon: pos.coords.longitude,
         label: "My Location",
       };
+      currentLocationRef.current = next;
       setCurrentLocation(next);
+      if (firstFix) {
+        setTimeout(() => {
+          syncCrowdTelemetryRef.current?.();
+        }, 0);
+      }
       if (flyTo) {
         setFocusCoords({
           lat: next.lat,
@@ -447,10 +458,112 @@ function BigWarnAppContent() {
     };
   }, []);
 
+  const syncCrowdTelemetry = useCallback(async () => {
+    if (crowdSyncInFlightRef.current) return;
+    crowdSyncInFlightRef.current = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    try {
+      let activeLoc = currentLocationRef.current;
+      if (!hasRealGpsFixRef.current && Platform.OS !== "web") {
+        try {
+          const perm = await Location.getForegroundPermissionsAsync();
+          if (perm.status === "granted") {
+            const quickPos = await Location.getLastKnownPositionAsync({ maxAge: 900000 }).catch(() => null);
+            if (quickPos) {
+              activeLoc = applyPositionSample(quickPos, false);
+            }
+          }
+        } catch {}
+      }
+
+      const headers: Record<string, string> = {};
+      if (FEED_ACCESS_TOKEN) {
+        headers.Authorization = `Bearer ${FEED_ACCESS_TOKEN}`;
+      }
+
+      const bleScan = await scanNearbyBleCrowdAsync(gpsSpeedKmhRef.current);
+      let appliedFromPing = false;
+
+      if (hasRealGpsFixRef.current && Platform.OS !== "web") {
+        const pingBody = {
+          device_id: deviceIdRef.current,
+          device_label: `BigWarn ${Platform.OS.toUpperCase()} (${deviceIdRef.current.slice(-4)})`,
+          lat: activeLoc.lat,
+          lon: activeLoc.lon,
+          speed_kmh: gpsSpeedKmhRef.current,
+          accuracy_m: gpsAccuracyMRef.current,
+          ble_count: bleScan.bleCount,
+          ble_static_count: bleScan.bleStaticCount,
+          ble_moving_count: bleScan.bleMovingCount,
+          bt_classic_count: bleScan.btClassicCount,
+          wifi_mobile_count: bleScan.wifiMobileCount,
+          wifi_hotspot_count: bleScan.wifiHotspotCount,
+          wifi_p2p_count: bleScan.wifiP2pCount,
+          wifi_lan_count: bleScan.wifiLanPeerCount,
+          wifi_ap_count: bleScan.wifiFixedApCount,
+          filtered_routers_count: bleScan.filteredRoutersCount,
+          filtered_audio_count: bleScan.filteredAudioCount,
+          filtered_other_count: bleScan.filteredOtherCount,
+          detected_models: bleScan.detectedModels,
+          wifi_static_count: bleScan.wifiStaticCount,
+          wifi_moving_count: bleScan.wifiMovingCount,
+          cell_rsrp_dbm: bleScan.cellRsrpDbm,
+          cell_rsrq_db: bleScan.cellRsrqDb,
+          cell_load_percent: bleScan.cellLoadPercent,
+          cell_tower_count: bleScan.cellTowerCount,
+          cell_network_type: bleScan.cellNetworkType,
+          avg_rssi_dbm: bleScan.avgRssiDbm,
+          scan_radius_m: bleScan.scanRadiusM,
+          network_type: bleScan.scannerMode,
+        };
+        try {
+          const pingRes = await fetch(`${API_BASE_URL}/api/v1/crowd/ping`, {
+            method: "POST",
+            signal: controller.signal,
+            headers: {
+              ...headers,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(pingBody),
+          });
+          if (pingRes.ok) {
+            const pData = await pingRes.json().catch(() => null);
+            if (pData?.snapshot && Array.isArray(pData.snapshot.heatmaps)) {
+              setBleHeatmaps(pData.snapshot.heatmaps);
+              appliedFromPing = true;
+            }
+          }
+        } catch {}
+      }
+
+      if (!appliedFromPing) {
+        const hRes = await fetch(`${API_BASE_URL}/api/v1/crowd/heatmap`, {
+          signal: controller.signal,
+          headers,
+        }).catch(() => null);
+        if (hRes && hRes.ok) {
+          const hData = await hRes.json().catch(() => null);
+          if (hData && Array.isArray(hData.heatmaps)) {
+            setBleHeatmaps(hData.heatmaps);
+          }
+        }
+      }
+    } catch {
+    } finally {
+      clearTimeout(timeoutId);
+      crowdSyncInFlightRef.current = false;
+    }
+  }, [applyPositionSample]);
+
+  const syncCrowdTelemetryRef = useRef<() => Promise<void>>(syncCrowdTelemetry);
+  syncCrowdTelemetryRef.current = syncCrowdTelemetry;
+
   const fetchAlerts = useCallback(
     async (manualSync: boolean = false) => {
       if (manualSync) {
         setIsSyncing(true);
+        syncCrowdTelemetry();
       }
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 15000);
@@ -478,59 +591,6 @@ function BigWarnAppContent() {
         if (FEED_ACCESS_TOKEN) {
           headers.Authorization = `Bearer ${FEED_ACCESS_TOKEN}`;
         }
-
-        // Silently query hardware Multi-Radio scanner (BLE + Wi-Fi + 4G) — only displayed when user taps a heatmap HUD
-        const bleScan = await scanNearbyBleCrowdAsync(gpsSpeedKmhRef.current);
-        if (hasRealGpsFixRef.current && Platform.OS !== "web") {
-          const pingBody = {
-            device_id: deviceIdRef.current,
-            device_label: `BigWarn ${Platform.OS.toUpperCase()} (${deviceIdRef.current.slice(-4)})`,
-            lat: activeLat,
-            lon: activeLon,
-            speed_kmh: gpsSpeedKmhRef.current,
-            accuracy_m: gpsAccuracyMRef.current,
-            ble_count: bleScan.bleCount,
-            ble_static_count: bleScan.bleStaticCount,
-            ble_moving_count: bleScan.bleMovingCount,
-            bt_classic_count: bleScan.btClassicCount,
-            wifi_mobile_count: bleScan.wifiMobileCount,
-            wifi_hotspot_count: bleScan.wifiHotspotCount,
-            wifi_p2p_count: bleScan.wifiP2pCount,
-            wifi_lan_count: bleScan.wifiLanPeerCount,
-            wifi_ap_count: bleScan.wifiFixedApCount,
-            filtered_routers_count: bleScan.filteredRoutersCount,
-            filtered_audio_count: bleScan.filteredAudioCount,
-            filtered_other_count: bleScan.filteredOtherCount,
-            detected_models: bleScan.detectedModels,
-            wifi_static_count: bleScan.wifiStaticCount,
-            wifi_moving_count: bleScan.wifiMovingCount,
-            cell_rsrp_dbm: bleScan.cellRsrpDbm,
-            cell_rsrq_db: bleScan.cellRsrqDb,
-            cell_load_percent: bleScan.cellLoadPercent,
-            cell_tower_count: bleScan.cellTowerCount,
-            cell_network_type: bleScan.cellNetworkType,
-            avg_rssi_dbm: bleScan.avgRssiDbm,
-            scan_radius_m: bleScan.scanRadiusM,
-            network_type: bleScan.scannerMode,
-          };
-          fetch(`${API_BASE_URL}/api/v1/crowd/ping`, {
-            method: "POST",
-            headers: {
-              ...headers,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(pingBody),
-          }).catch(() => {});
-        }
-
-        fetch(`${API_BASE_URL}/api/v1/crowd/heatmap`, { headers })
-          .then((r) => (r && r.ok ? r.json() : null))
-          .then((hData) => {
-            if (hData && Array.isArray(hData.heatmaps)) {
-              setBleHeatmaps(hData.heatmaps);
-            }
-          })
-          .catch(() => {});
 
         const isActualPlaceName = (area?: string) =>
           Boolean(area && /^[A-Za-z0-9\s.'()-]+$/.test(area) && area !== "Dhaka (General)");
@@ -669,9 +729,32 @@ function BigWarnAppContent() {
 
   useEffect(() => {
     fetchAlerts(false);
-    const timer = setInterval(() => fetchAlerts(false), 6000);
+    const timer = setInterval(() => {
+      if (appStateRef.current === "active") fetchAlerts(false);
+    }, 6000);
     return () => clearInterval(timer);
   }, [fetchAlerts]);
+
+  // Dedicated real-time 2.5s multi-radio crowd telemetry loop (decoupled from route/news polling)
+  useEffect(() => {
+    syncCrowdTelemetry();
+    const crowdTimer = setInterval(() => {
+      if (appStateRef.current === "active") {
+        syncCrowdTelemetry();
+      }
+    }, 2500);
+    const sub = AppState.addEventListener("change", (nextState) => {
+      appStateRef.current = nextState;
+      if (nextState === "active") {
+        syncCrowdTelemetry();
+        fetchAlerts(false);
+      }
+    });
+    return () => {
+      clearInterval(crowdTimer);
+      sub.remove();
+    };
+  }, [syncCrowdTelemetry, fetchAlerts]);
 
   const handleSelectPresetDest = (name: string) => {
     const preset = DHAKA_PRESETS[name];

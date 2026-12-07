@@ -432,6 +432,8 @@ def make_api_handler(service: StreamService, archive_service: R2ArchiveService |
                         avg_rssi_dbm=int(body.get("avg_rssi_dbm") or -65),
                         scan_radius_m=int(body.get("scan_radius_m") or 50),
                     )
+                    if res.get("status") == "ok":
+                        res["snapshot"] = crowd_service.get_live_crowd_snapshot()
                     return self._json(res)
                 except (ValueError, KeyError):
                     return self._json({"status": "rejected", "verified": False}, code=400)

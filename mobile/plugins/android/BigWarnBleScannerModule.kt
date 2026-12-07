@@ -122,8 +122,8 @@ class BigWarnBleScannerModule(private val reactContext: ReactApplicationContext)
   @Volatile private var cachedCellTowerCount = 0
   private var lastCellRefreshMs = 0L
 
-  private val peerTtlMs = 60_000L
-  private val wifiPeerTtlMs = 95_000L
+  private val peerTtlMs = 35_000L
+  private val wifiPeerTtlMs = 60_000L
 
   // Phone model/hotspot keywords vs Router/Audio/TV exclusion keywords
   private val phoneModelRegex = Regex(
@@ -605,7 +605,7 @@ class BigWarnBleScannerModule(private val reactContext: ReactApplicationContext)
     }
 
     ensureWifiP2pInitialized()
-    if (now - lastP2pTriggerMs >= 25_000L && hasWifiScanPermission()) {
+    if (now - lastP2pTriggerMs >= 12_000L && hasWifiScanPermission()) {
       lastP2pTriggerMs = now
       try {
         val mgr = wifiP2pManager
@@ -726,7 +726,7 @@ class BigWarnBleScannerModule(private val reactContext: ReactApplicationContext)
 
   private fun triggerWifiLanRoomSweepIfNeeded() {
     val now = System.currentTimeMillis()
-    if (lanSweepRunning || now - lastLanSweepMs < 18_000L) return
+    if (lanSweepRunning || now - lastLanSweepMs < 7_000L) return
 
     val cm = reactContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
     val net = cm.activeNetwork ?: return
@@ -932,7 +932,7 @@ class BigWarnBleScannerModule(private val reactContext: ReactApplicationContext)
     val tm = reactContext.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return
     val now = System.currentTimeMillis()
     try { parseCellInfoList(tm.allCellInfo) } catch (_: Exception) {}
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && now - lastCellRefreshMs >= 10_000L) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && now - lastCellRefreshMs >= 3_000L) {
       lastCellRefreshMs = now
       try {
         tm.requestCellInfoUpdate(bgExecutor, object : TelephonyManager.CellInfoCallback() {

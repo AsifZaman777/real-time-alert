@@ -577,6 +577,7 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
     let lastRouteSig = '';
     let lastMarkersSig = '';
     let lastBleSig = '';
+    let activeHudArea = null;
 
     function sendBridgeMessage(obj) {
       const str = JSON.stringify(obj);
@@ -608,11 +609,13 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
     // Tap on empty map ONLY drops pin when user explicitly activated Pin Mode; otherwise closes HUD cleanly
     const hudEl = document.getElementById('crowd-hud');
     function hideCrowdHud() {
+      activeHudArea = null;
       if (hudEl) hudEl.style.display = 'none';
     }
 
     function showBleCrowdHud(z) {
       if (!hudEl || !z) return;
+      activeHudArea = z.area || null;
       const isStatic = z.mobility_state === 'STATIC' || (z.stuck_percent || 0) >= 65;
       const tier = getCrowdTier(z.total_mobiles || 1);
       const pillBg = tier.core;
@@ -1156,14 +1159,40 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
       // 4. Render Live BLE Proximity Heatmaps (Progressive thresholds: 20, 50, 100, 150)
       const bleList = bleHeatmaps || [];
       const bleSig = bleList.map(function(b) {
-        return b.area + ':' + (b.total_mobiles || 0) + ':' + (b.stuck_percent || 0) + ':' + (b.mobility_state || '');
+        return [
+          b.area,
+          Number(b.lat || 0).toFixed(4),
+          Number(b.lon || 0).toFixed(4),
+          b.total_mobiles || 0,
+          b.mobiles_stuck || 0,
+          b.mobiles_moving || 0,
+          b.stuck_percent || 0,
+          b.avg_speed_kmh || 0,
+          b.mobility_state || '',
+          b.crowd_pattern || '',
+          b.scanner_nodes_count || 1,
+          b.ble_peers_count || 0,
+          b.wifi_mobile_count ?? b.wifi_mobile_peers_count ?? 0,
+          b.wifi_p2p_count || 0,
+          b.wifi_lan_count || 0,
+          b.cell_load_percent || 0,
+          b.cell_network_type || '',
+          b.filtered_routers_count || 0,
+          b.filtered_audio_count || 0,
+          b.filtered_other_count || 0,
+          b.last_ping_iso || ''
+        ].join(':');
       }).join('|');
       if (bleSig !== lastBleSig) {
         lastBleSig = bleSig;
         heatmapLayerGroup.clearLayers();
         const heatPoints = [];
+        let freshActiveZone = null;
 
         bleList.forEach(function(z) {
+          if (activeHudArea && z.area === activeHudArea) {
+            freshActiveZone = z;
+          }
           const crowdCount = Number(z.total_mobiles || 1);
           const tier = getCrowdTier(crowdCount);
 
@@ -1208,6 +1237,15 @@ export const OsmMapWebView: React.FC<OsmMapWebViewProps> = ({
               1.00: '#450A0A'
             }
           }).addTo(heatmapLayerGroup);
+        }
+
+        // Real-time refresh of currently open HUD without needing to tap again
+        if (activeHudArea && hudEl && hudEl.style.display !== 'none') {
+          if (freshActiveZone) {
+            showBleCrowdHud(freshActiveZone);
+          } else {
+            hideCrowdHud();
+          }
         }
       }
 
