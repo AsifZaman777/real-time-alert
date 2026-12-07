@@ -52,3 +52,10 @@ Welcome to the central documentation vault for the **BigWarn Real-Time Banglades
 - **[04_MULTI_RADIO_CROWD_AND_TRAFFIC_DETECTION_PLAN.md](file:///Users/sabihakhairohi/Projects/news-alert/real-time-alert/docs_vault/mobile/04_MULTI_RADIO_CROWD_AND_TRAFFIC_DETECTION_PLAN.md)**
   - Implementation plan for **Single-Phone Multi-Radio Surroundings & Traffic Detection (`BLE + Wi-Fi Mobile Peers + 4G LTE Cell-Tower RSRQ Load + GPS Velocity`)**
   - How 1 or 2 BigWarn phones at a strike can detect surrounding devices even when people around them have **Bluetooth turned OFF** and do not have the app installed
+
+---
+
+### 4. 📊 Plan (`docs_vault/plan/`)
+- **[01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md](file:///Users/sabihakhairohi/Projects/news-alert/real-time-alert/docs_vault/plan/01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md)**
+  - Empirical audit of real Mirpur-13 telemetry JSONL (`353` Android pings, `56.4%` false-trigger diagnosis, RSSI `-89 dBm` ambient bleed vs close crowd, non-phone IoT/AC/TV leak, stale GPS `6.2 km/h` speed flip)
+  - Architecture & formulas for the **6-Signal Combined Anomaly Detection Engine (`0–100` score)** with **zero loss of raw JSONL logging** and phased rollout across Backend, Android Scanner, and Web Console
