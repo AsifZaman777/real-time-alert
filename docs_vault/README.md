@@ -59,3 +59,5 @@ Welcome to the central documentation vault for the **BigWarn Real-Time Banglades
 - **[01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md](file:///Users/sabihakhairohi/Projects/news-alert/real-time-alert/docs_vault/plan/01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md)**
   - Empirical audit of real Mirpur-13 telemetry JSONL (`353` Android pings, `56.4%` false-trigger diagnosis, RSSI `-89 dBm` ambient bleed vs close crowd, non-phone IoT/AC/TV leak, stale GPS `6.2 km/h` speed flip)
   - Architecture & formulas for the **6-Signal Combined Anomaly Detection Engine (`0–100` score)** with **zero loss of raw JSONL logging** and phased rollout across Backend, Android Scanner, and Web Console
+- **[02_OPEN_SOURCE_LAUNCH_GUIDE.md](plan/02_OPEN_SOURCE_LAUNCH_GUIDE.md)**
+  - Step-by-step plan to open-source BigWarn: license choice (AGPL-3.0 vs MIT), pre-launch secret/history clean-up, community files, GitHub branch protection & CI, and protecting the **BigWarn** name with a trademark policy
