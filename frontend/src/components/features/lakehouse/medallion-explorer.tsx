@@ -4,6 +4,25 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { LakehouseSnapshot, NewsArticle } from "@/types/news";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Activity,
+  AlertTriangle,
+  Archive,
+  BarChart3,
+  Cloud,
+  Filter,
+  Layers,
+  MapPin,
+  PieChart,
+  ShieldCheck,
+} from "lucide-react";
+import { eventMeta } from "@/components/admin/event-meta";
+import { dhakaDate, dhakaHour, fmtClock, parseTs } from "@/lib/time";
+
+function LayerDot({ layer }: { layer: "bronze" | "silver" | "gold" }) {
+  const c = layer === "bronze" ? "bg-amber-500" : layer === "silver" ? "bg-sky-400" : "bg-emerald-400";
+  return <span aria-hidden className={`mr-1 inline-block h-2 w-2 rounded-[2px] align-middle ${c}`} />;
+}
 
 interface Props {
   snapshot: LakehouseSnapshot | null;
@@ -20,7 +39,6 @@ interface LiveHistoryPoint {
 }
 
 export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props) {
-  const [liveHistory, setLiveHistory] = useState<LiveHistoryPoint[]>([]);
   const [lastUpdatedClock, setLastUpdatedClock] = useState<string>("");
   const [scopeMode, setScopeMode] = useState<"all_48h" | "selected_day">("all_48h");
 
@@ -47,85 +65,48 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
     );
   }, [activeGoldAlerts]);
 
-  // Append a live data point every time the snapshot updates
+  // Record (Dhaka) time of each snapshot refresh
   useEffect(() => {
     if (!snapshot || !activeLayers) return;
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const ss = String(now.getSeconds()).padStart(2, "0");
-    const label = `${hh}:${mm}:${ss}`;
+    const label = fmtClock(Date.now());
     setLastUpdatedClock(label);
+  }, [snapshot, activeLayers]);
 
-    const bCount = activeLayers.bronze.record_count;
-    const sCount = activeLayers.silver.record_count;
-    const gClusters = activeLayers.gold.alert_clusters;
-
-    setLiveHistory((prev) => {
-      const nextPt: LiveHistoryPoint = {
-        timeLabel: label,
-        bronze: bCount,
-        silver: sCount,
-        goldArticles: goldArticleCount,
-        goldClusters: gClusters,
-      };
-      const next = [...prev, nextPt];
-      return next.slice(-14);
-    });
-  }, [snapshot, activeLayers, goldArticleCount]);
-
-  // Compute time-of-day (hourly) distribution across Bronze, Silver, and Gold from actual timestamps
+  // Hourly (Asia/Dhaka) ingestion for the selected day across the three layers.
+  // Bronze/Silver come from the day's stream; Gold counts articles inside the
+  // day's gold clusters. All three use ingestion time so they share one clock.
   const hourlyTimeline = useMemo(() => {
-    const buckets = new Map<
-      string,
-      { label: string; bronze: number; silver: number; gold: number }
-    >();
-
-    const extractHourKey = (iso?: string | null): string | null => {
-      if (!iso) return null;
-      const d = new Date(iso);
-      if (!isNaN(d.getTime())) {
-        const hh = String(d.getHours()).padStart(2, "0");
-        return `${hh}:00`;
-      }
-      const m = String(iso).match(/T(\d{2}):/);
-      return m ? `${m[1]}:00` : null;
+    const day = snapshot?.date;
+    if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+    const rows = Array.from({ length: 24 }, (_, h) => ({
+      label: `${String(h).padStart(2, "0")}:00`,
+      bronze: 0,
+      silver: 0,
+      gold: 0,
+    }));
+    const hourOf = (iso?: string | null): number | null => {
+      const ms = parseTs(iso);
+      if (ms === null || dhakaDate(ms) !== day) return null;
+      return dhakaHour(ms);
     };
-
     items.forEach((art) => {
-      const hk = extractHourKey(art.published || art.published_at || art.ingested_at);
-      if (!hk) return;
-      const entry = buckets.get(hk) || { label: hk, bronze: 0, silver: 0, gold: 0 };
-      entry.bronze += 1;
-      if (art.is_disruption || (art.event_types && art.event_types.length > 0)) {
-        entry.silver += 1;
-      }
-      buckets.set(hk, entry);
+      const h = hourOf(art.ingested_at || art.crawled_at);
+      if (h === null) return;
+      rows[h].bronze += 1;
+      if (art.is_disruption || (art.event_types && art.event_types.length > 0)) rows[h].silver += 1;
     });
-
-    (activeGoldAlerts || []).forEach((cl) => {
+    (snapshot?.gold_alerts || []).forEach((cl) => {
       (cl.articles || []).forEach((a) => {
-        const hk = extractHourKey(a.published || a.ingested_at || cl.last_updated);
-        if (!hk) return;
-        const entry = buckets.get(hk) || { label: hk, bronze: 0, silver: 0, gold: 0 };
-        entry.gold += 1;
-        buckets.set(hk, entry);
+        const h = hourOf(a.ingested_at || a.published);
+        if (h !== null) rows[h].gold += 1;
       });
     });
-
-    const sorted = Array.from(buckets.values()).sort((a, b) =>
-      a.label.localeCompare(b.label)
-    );
-    if (sorted.length > 0) return sorted.slice(-12);
-
-    // Fallback to live polling history if items list is empty
-    return liveHistory.map((h) => ({
-      label: h.timeLabel.slice(0, 5),
-      bronze: h.bronze,
-      silver: h.silver,
-      gold: h.goldArticles,
-    }));
-  }, [items, activeGoldAlerts, liveHistory]);
+    let first = rows.findIndex((r) => r.bronze || r.silver || r.gold);
+    if (first === -1) return [];
+    let last = 23;
+    while (last > first && !rows[last].bronze && !rows[last].silver && !rows[last].gold) last--;
+    return rows.slice(first, last + 1);
+  }, [items, snapshot]);
 
   // Event-type distribution across Gold & Silver
   const eventBreakdown = useMemo(() => {
@@ -194,13 +175,6 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
       ? Math.min(100, Math.round((goldConfirmedCount / goldClusterCount) * 1000) / 10)
       : 0;
 
-  // Donut Chart Geometry (Bronze vs Silver vs Gold articles)
-  const totalPool = Math.max(1, bronzeCount + silverCount + goldArticleCount);
-  const rDonut = 58;
-  const cDonut = Math.PI * 2 * rDonut;
-  const bronzeArc = (bronzeCount / totalPool) * cDonut;
-  const silverArc = (silverCount / totalPool) * cDonut;
-  const goldArc = (goldArticleCount / totalPool) * cDonut;
 
   // Vertical Bar Chart Columns
   const barColumns = [
@@ -301,30 +275,30 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
   return (
     <div className="space-y-6">
       {/* Live Dashboard Status Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2e312e] bg-[#181a18] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a323d] bg-[#151b23] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-2.5 w-2.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
           </span>
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#ecebe6] m-0">
-              Live Medallion ELT Analytics Dashboard (Bronze → Silver → Gold)
+            <h2 className="text-sm sm:text-base font-bold text-[#e6edf3] m-0">
+              <span className="inline-flex items-center gap-2"><Layers className="h-4 w-4 text-[#8b95a5]" /> Medallion ELT pipeline: Bronze → Silver → Gold</span>
             </h2>
-            <p className="text-xs text-[#9a988f] m-0">
+            <p className="text-xs text-[#8b95a5] m-0">
               Real-time article counts, ELT funnel conversion yields, and multi-layer distribution charts
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
           {snapshot.rolling_48h_layers && (
-            <div className="inline-flex rounded-lg bg-[#121312] p-0.5 border border-[#2e312e] mr-1">
+            <div className="inline-flex rounded-lg bg-[#0d1117] p-0.5 border border-[#2a323d] mr-1">
               <button
                 onClick={() => setScopeMode("all_48h")}
                 className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
                   scopeMode === "all_48h"
-                    ? "bg-[#262926] text-emerald-300"
-                    : "text-[#9a988f] hover:text-[#ecebe6]"
+                    ? "bg-[#1f2630] text-emerald-300"
+                    : "text-[#8b95a5] hover:text-[#e6edf3]"
                 }`}
               >
                 All Collected (48h)
@@ -333,8 +307,8 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 onClick={() => setScopeMode("selected_day")}
                 className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
                   scopeMode === "selected_day"
-                    ? "bg-[#262926] text-[#ecebe6]"
-                    : "text-[#9a988f] hover:text-[#ecebe6]"
+                    ? "bg-[#1f2630] text-[#e6edf3]"
+                    : "text-[#8b95a5] hover:text-[#e6edf3]"
                 }`}
               >
                 Day: {snapshot.date}
@@ -342,16 +316,16 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
             </div>
           )}
           <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 text-amber-300 font-bold">
-            🥉 B-{bronzeCount.toLocaleString()}
+            <LayerDot layer="bronze" /> Bronze {bronzeCount.toLocaleString()}
           </span>
           <span className="rounded-md bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 text-sky-300 font-bold">
-            🥈 S-{silverCount.toLocaleString()}
+            <LayerDot layer="silver" /> Silver {silverCount.toLocaleString()}
           </span>
           <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-emerald-300 font-bold">
-            🥇 G-{goldClusterCount.toLocaleString()} ({goldArticleCount.toLocaleString()} arts)
+            <LayerDot layer="gold" /> Gold {goldClusterCount.toLocaleString()} clusters ({goldArticleCount.toLocaleString()} articles)
           </span>
           {lastUpdatedClock && (
-            <span className="text-[11px] text-[#9a988f]">
+            <span className="text-[11px] text-[#8b95a5]">
               Synced {lastUpdatedClock}
             </span>
           )}
@@ -360,10 +334,10 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
 
       {/* 1. Top 3 Medallion Layer KPI Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-l-4 border-l-amber-500 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-amber-500 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
             <div className="flex items-center justify-between">
-              <Badge variant="warning">🥉 BRONZE LAYER (E → L)</Badge>
+              <Badge variant="warning"><LayerDot layer="bronze" />Bronze layer · extract & load</Badge>
               <span className="font-mono text-xs text-muted-foreground">
                 {bronze.format}
               </span>
@@ -378,31 +352,31 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 <div className="text-2xl font-extrabold font-mono text-amber-400">
                   B-{bronzeCount.toLocaleString()}
                 </div>
-                <div className="text-[11px] text-[#9a988f]">
+                <div className="text-[11px] text-[#8b95a5]">
                   Raw Ingested Articles
                 </div>
               </div>
               <div className="text-right font-mono">
-                <div className="text-sm font-bold text-[#ecebe6]">
+                <div className="text-sm font-bold text-[#e6edf3]">
                   {bronze.sources_active} / 45
                 </div>
-                <div className="text-[11px] text-[#9a988f]">Active Portals</div>
+                <div className="text-[11px] text-[#8b95a5]">Active Portals</div>
               </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#262926] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#1f2630] overflow-hidden">
               <div className="h-full bg-amber-500 rounded-full" style={{ width: "100%" }} />
             </div>
-            <div className="flex justify-between font-mono text-[11px] text-[#ecebe6]">
+            <div className="flex justify-between font-mono text-[11px] text-[#e6edf3]">
               <span>100% Raw Stream</span>
               <span>Corpus: {bronze.total_words.toLocaleString()} words</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-l-4 border-l-sky-400 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-sky-400 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
             <div className="flex items-center justify-between">
-              <Badge variant="secondary">🥈 SILVER LAYER (Spark T1)</Badge>
+              <Badge variant="secondary"><LayerDot layer="silver" />Silver layer · transform 1</Badge>
               <span className="font-mono text-xs text-muted-foreground">
                 OSM Geocoded
               </span>
@@ -417,7 +391,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 <div className="text-2xl font-extrabold font-mono text-sky-400">
                   S-{silverCount.toLocaleString()}
                 </div>
-                <div className="text-[11px] text-[#9a988f]">
+                <div className="text-[11px] text-[#8b95a5]">
                   Filtered Disruption Articles
                 </div>
               </div>
@@ -425,26 +399,26 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 <div className="text-sm font-bold text-indigo-300">
                   {silverDedupCount.toLocaleString()}
                 </div>
-                <div className="text-[11px] text-[#9a988f]">Unique Stories</div>
+                <div className="text-[11px] text-[#8b95a5]">Unique Stories</div>
               </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#262926] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#1f2630] overflow-hidden">
               <div
                 className="h-full bg-sky-400 rounded-full transition-all duration-500"
                 style={{ width: `${Math.max(4, silverYieldPct)}%` }}
               />
             </div>
-            <div className="flex justify-between font-mono text-[11px] text-[#ecebe6]">
+            <div className="flex justify-between font-mono text-[11px] text-[#e6edf3]">
               <span>{silverYieldPct}% of Bronze</span>
               <span>Dedup Rate: {dedupYieldPct}%</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-l-4 border-l-emerald-500 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-emerald-500 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
             <div className="flex items-center justify-between">
-              <Badge variant="success">🥇 GOLD LAYER (Spark T2)</Badge>
+              <Badge variant="success"><LayerDot layer="gold" />Gold layer · transform 2</Badge>
               <span className="font-mono text-xs text-muted-foreground">
                 Corroborated Alerts
               </span>
@@ -458,12 +432,12 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
               <div>
                 <div className="text-2xl font-extrabold font-mono text-emerald-400">
                   G-{goldClusterCount.toLocaleString()}{" "}
-                  <span className="text-sm font-normal text-[#9a988f]">
+                  <span className="text-sm font-normal text-[#8b95a5]">
                     clusters
                   </span>
                 </div>
-                <div className="text-[11px] text-[#9a988f]">
-                  <b className="text-[#ecebe6]">{goldArticleCount.toLocaleString()}</b>{" "}
+                <div className="text-[11px] text-[#8b95a5]">
+                  <b className="text-[#e6edf3]">{goldArticleCount.toLocaleString()}</b>{" "}
                   Corroborated Gold Articles
                 </div>
               </div>
@@ -471,16 +445,16 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 <div className="text-sm font-bold text-emerald-300">
                   {goldConfirmedCount}
                 </div>
-                <div className="text-[11px] text-[#9a988f]">2+ Portals</div>
+                <div className="text-[11px] text-[#8b95a5]">2+ Portals</div>
               </div>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[#262926] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[#1f2630] overflow-hidden">
               <div
                 className="h-full bg-emerald-500 rounded-full transition-all duration-500"
                 style={{ width: `${Math.max(4, goldArticleRatioPct)}%` }}
               />
             </div>
-            <div className="flex justify-between font-mono text-[11px] text-[#ecebe6]">
+            <div className="flex justify-between font-mono text-[11px] text-[#e6edf3]">
               <span>{goldArticleRatioPct}% of Bronze</span>
               <span>Multi-Source: {goldVerifiedPct}%</span>
             </div>
@@ -491,12 +465,12 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
       {/* 2. Charts Row 1: Column Bar Chart (Bronze vs Silver vs Gold Counts) + Donut Composition Chart */}
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Grouped Vertical Column Chart & ELT Funnel Bars (7 cols) */}
-        <Card className="lg:col-span-7 bg-[#181a18] border-[#2e312e]">
+        <Card className="lg:col-span-7 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-sm sm:text-base">
-                  📊 Live Article & Cluster Count by Medallion Layer
+                  <span className="inline-flex items-center gap-2"><BarChart3 className="h-4 w-4 text-[#8b95a5]" /> Articles and clusters by medallion layer</span>
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">
                   Direct comparison of article volume across Bronze, Silver, and Gold stages
@@ -511,8 +485,8 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
           </CardHeader>
           <CardContent className="space-y-5">
             {/* Vertical Column Bar Graph */}
-            <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-4">
-              <div className="grid grid-cols-6 gap-2 sm:gap-3 items-end h-[175px] pt-6 pb-2 border-b border-[#2e312e]">
+            <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-4">
+              <div className="grid grid-cols-6 gap-2 sm:gap-3 items-end h-[175px] pt-6 pb-2 border-b border-[#2a323d]">
                 {barColumns.map((col) => {
                   const heightPct = Math.max(
                     6,
@@ -528,7 +502,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                       >
                         {col.value.toLocaleString()}
                       </span>
-                      <div className="w-full max-w-[44px] h-[125px] flex items-end justify-center bg-[#1c1f1c] rounded-t-md overflow-hidden p-0.5">
+                      <div className="w-full max-w-[44px] h-[125px] flex items-end justify-center bg-[#151b23] rounded-t-md overflow-hidden p-0.5">
                         <div
                           className="w-full rounded-t transition-all duration-500"
                           style={{
@@ -545,10 +519,10 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
               <div className="grid grid-cols-6 gap-2 sm:gap-3 pt-2 text-center">
                 {barColumns.map((col) => (
                   <div key={col.key} className="min-w-0">
-                    <div className="text-[11px] font-semibold text-[#ecebe6] truncate">
+                    <div className="text-[11px] font-semibold text-[#e6edf3] truncate">
                       {col.label}
                     </div>
-                    <div className="text-[9.5px] text-[#9a988f] truncate">
+                    <div className="text-[9.5px] text-[#8b95a5] truncate">
                       {col.sub}
                     </div>
                   </div>
@@ -558,19 +532,19 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
 
             {/* Horizontal ELT Reduction Funnel Bars */}
             <div className="space-y-2.5 text-xs">
-              <div className="font-semibold text-[#ecebe6] text-xs">
-                🔄 Medallion ELT Filtering & Reduction Funnel
+              <div className="font-semibold text-[#e6edf3] text-xs">
+                <span className="inline-flex items-center gap-2"><Filter className="h-3.5 w-3.5 text-[#8b95a5]" /> ELT filtering and reduction funnel</span>
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between font-mono text-[11px]">
                   <span className="text-amber-400 font-semibold">
                     1. Bronze Raw Articles Ingested
                   </span>
-                  <span className="text-[#ecebe6]">
+                  <span className="text-[#e6edf3]">
                     {bronzeCount.toLocaleString()} articles (100%)
                   </span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-[#121312] overflow-hidden">
+                <div className="h-2.5 w-full rounded-full bg-[#0d1117] overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-amber-600 to-amber-400 rounded-full"
                     style={{ width: "100%" }}
@@ -583,11 +557,11 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                   <span className="text-sky-400 font-semibold">
                     2. Silver Threat-Filtered & Geocoded Articles
                   </span>
-                  <span className="text-[#ecebe6]">
+                  <span className="text-[#e6edf3]">
                     {silverCount.toLocaleString()} articles ({silverYieldPct}%)
                   </span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-[#121312] overflow-hidden">
+                <div className="h-2.5 w-full rounded-full bg-[#0d1117] overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-sky-600 to-sky-400 rounded-full transition-all duration-500"
                     style={{ width: `${Math.max(4, silverYieldPct)}%` }}
@@ -600,11 +574,11 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                   <span className="text-emerald-400 font-semibold">
                     3. Gold Corroborated Articles ({goldClusterCount} Area Alert Clusters)
                   </span>
-                  <span className="text-[#ecebe6]">
+                  <span className="text-[#e6edf3]">
                     {goldArticleCount.toLocaleString()} articles ({goldArticleRatioPct}%)
                   </span>
                 </div>
-                <div className="h-2.5 w-full rounded-full bg-[#121312] overflow-hidden">
+                <div className="h-2.5 w-full rounded-full bg-[#0d1117] overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full transition-all duration-500"
                     style={{ width: `${Math.max(4, goldArticleRatioPct)}%` }}
@@ -616,119 +590,52 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
         </Card>
 
         {/* Right: SVG Donut Composition Chart & Gold Veracity Breakdown (5 cols) */}
-        <Card className="lg:col-span-5 bg-[#181a18] border-[#2e312e]">
+        <Card className="lg:col-span-5 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm sm:text-base">
-              🍩 Layer Share & Gold Veracity Breakdown
+              <span className="inline-flex items-center gap-2"><PieChart className="h-4 w-4 text-[#8b95a5]" /> Layer retention and gold veracity</span>
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              Proportional distribution of articles across Bronze, Silver, and Gold
+              Records retained at each layer, as a share of Bronze
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-center justify-around gap-4 rounded-xl border border-[#2e312e] bg-[#121312] p-4">
-              {/* SVG Multi-Segment Donut Chart */}
-              <div className="relative flex items-center justify-center">
-                <svg width="150" height="150" viewBox="0 0 150 150" className="-rotate-90">
-                  <circle
-                    cx="75"
-                    cy="75"
-                    r={rDonut}
-                    fill="transparent"
-                    stroke="#1f231f"
-                    strokeWidth="16"
-                  />
-                  {/* Bronze Segment */}
-                  <circle
-                    cx="75"
-                    cy="75"
-                    r={rDonut}
-                    fill="transparent"
-                    stroke="#F59E0B"
-                    strokeWidth="16"
-                    strokeDasharray={`${bronzeArc} ${cDonut}`}
-                    strokeDashoffset={0}
-                  />
-                  {/* Silver Segment */}
-                  <circle
-                    cx="75"
-                    cy="75"
-                    r={rDonut}
-                    fill="transparent"
-                    stroke="#38BDF8"
-                    strokeWidth="16"
-                    strokeDasharray={`${silverArc} ${cDonut}`}
-                    strokeDashoffset={-bronzeArc}
-                  />
-                  {/* Gold Segment */}
-                  <circle
-                    cx="75"
-                    cy="75"
-                    r={rDonut}
-                    fill="transparent"
-                    stroke="#10B981"
-                    strokeWidth="16"
-                    strokeDasharray={`${goldArc} ${cDonut}`}
-                    strokeDashoffset={-(bronzeArc + silverArc)}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="font-mono text-lg font-extrabold text-[#ecebe6]">
-                    {bronzeCount.toLocaleString()}
-                  </span>
-                  <span className="text-[10px] text-[#9a988f] uppercase tracking-wider">
-                    Bronze Base
-                  </span>
-                </div>
-              </div>
-
-              {/* Donut Legend */}
-              <div className="space-y-2.5 text-xs w-full sm:w-auto">
-                <div className="flex items-center justify-between sm:justify-start gap-3">
-                  <span className="inline-block h-3 w-3 rounded-sm bg-amber-500 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-[#ecebe6]">
-                      🥉 Bronze: {bronzeCount.toLocaleString()} articles
+            <div className="space-y-3 rounded-xl border border-[#2a323d] bg-[#0d1117] p-4">
+              {[
+                { key: "bronze", label: "Bronze · raw articles", value: bronzeCount, color: "bg-amber-500" },
+                { key: "silver", label: "Silver · disruption-tagged", value: silverCount, color: "bg-sky-400" },
+                { key: "silver_u", label: "Silver · unique headlines", value: silverDedupCount, color: "bg-sky-300" },
+                { key: "gold", label: "Gold · articles in clusters", value: goldArticleCount, color: "bg-emerald-400" },
+              ].map((row) => {
+                const pct = bronzeCount > 0 ? (row.value / bronzeCount) * 100 : 0;
+                return (
+                  <div key={row.key} title={`${row.label}: ${row.value.toLocaleString()} (${pct.toFixed(1)}% of bronze)`}>
+                    <div className="mb-1 flex items-baseline justify-between text-xs">
+                      <span className="text-[#c9d1d9]">{row.label}</span>
+                      <span className="tabular">
+                        <span className="font-semibold text-[#e6edf3]">{row.value.toLocaleString()}</span>
+                        <span className="ml-1.5 text-[11px] text-[#8b95a5]">{pct.toFixed(1)}%</span>
+                      </span>
                     </div>
-                    <div className="text-[10.5px] text-[#9a988f]">
-                      {Math.round((bronzeCount / totalPool) * 100)}% of total layer records
+                    <div className="h-2 w-full rounded-r bg-[#1d2530]">
+                      <div className={`h-2 rounded-r transition-[width] duration-500 ${row.color}`} style={{ width: `${Math.min(100, Math.max(pct, row.value ? 0.8 : 0))}%` }} />
                     </div>
                   </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-start gap-3">
-                  <span className="inline-block h-3 w-3 rounded-sm bg-sky-400 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-[#ecebe6]">
-                      🥈 Silver: {silverCount.toLocaleString()} articles
-                    </div>
-                    <div className="text-[10.5px] text-[#9a988f]">
-                      {silverDedupCount.toLocaleString()} deduplicated disruption events
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between sm:justify-start gap-3">
-                  <span className="inline-block h-3 w-3 rounded-sm bg-emerald-500 shrink-0" />
-                  <div>
-                    <div className="font-semibold text-[#ecebe6]">
-                      🥇 Gold: {goldArticleCount.toLocaleString()} articles
-                    </div>
-                    <div className="text-[10.5px] text-[#9a988f]">
-                      {goldClusterCount} corroborated area clusters
-                    </div>
-                  </div>
-                </div>
-              </div>
+                );
+              })}
+              <p className="text-[10.5px] text-[#8b95a5]">
+                Layers are nested (each is a subset of Bronze), so shares are shown relative to Bronze rather than as parts of one whole.
+                An article can appear in more than one gold cluster (one per area × event type).
+              </p>
             </div>
 
             {/* Gold Veracity Tier Distribution */}
-            <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-3.5 space-y-2.5">
+            <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-3.5 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#ecebe6]">
-                  🛡️ Gold Cluster Veracity Tier Distribution
+                <span className="font-semibold text-[#e6edf3]">
+                  <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-[#8b95a5]" /> Gold cluster veracity tiers</span>
                 </span>
-                <span className="font-mono text-[11px] text-[#9a988f]">
+                <span className="font-mono text-[11px] text-[#8b95a5]">
                   {veracityBreakdown.total} clusters
                 </span>
               </div>
@@ -767,15 +674,15 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
       {/* 3. Charts Row 2: Live Time-Series Area Graph (Bronze vs Silver vs Gold) + Disruption Category Graph */}
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: SVG Multi-Series Time-Series Area & Line Graph (7 cols) */}
-        <Card className="lg:col-span-7 bg-[#181a18] border-[#2e312e]">
+        <Card className="lg:col-span-7 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="text-sm sm:text-base">
-                  📈 Bronze vs. Silver vs. Gold Article Flow Over Time
+                  <span className="inline-flex items-center gap-2"><Activity className="h-4 w-4 text-[#8b95a5]" /> Bronze, silver and gold article flow over time</span>
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">
-                  Hourly / live article ingestion curve across the three Medallion stages
+                  Articles ingested per hour (Asia/Dhaka) on {snapshot.date}, by layer
                 </p>
               </div>
               <div className="flex items-center gap-3 text-[11px] font-mono">
@@ -792,7 +699,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
             </div>
           </CardHeader>
           <CardContent>
-            <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-3">
+            <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-3">
               <svg
                 viewBox={`0 0 ${chartW} ${chartH}`}
                 className="w-full h-[180px] overflow-visible"
@@ -823,7 +730,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                         y1={y}
                         x2={padL + plotW}
                         y2={y}
-                        stroke="#262926"
+                        stroke="#1f2630"
                         strokeDasharray="3 3"
                         strokeWidth="1"
                       />
@@ -832,7 +739,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                         y={y + 3}
                         textAnchor="end"
                         fontSize="9.5"
-                        fill="#9a988f"
+                        fill="#8b95a5"
                         fontFamily="monospace"
                       >
                         {val}
@@ -889,7 +796,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                               y={chartH - 8}
                               textAnchor="middle"
                               fontSize="9.5"
-                              fill="#9a988f"
+                              fill="#8b95a5"
                               fontFamily="monospace"
                             >
                               {d.label}
@@ -906,17 +813,17 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
         </Card>
 
         {/* Right: Gold Articles & Clusters by Event Type Bar Chart (5 cols) */}
-        <Card className="lg:col-span-5 bg-[#181a18] border-[#2e312e]">
+        <Card className="lg:col-span-5 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm sm:text-base">
-              🔥 Gold Articles & Clusters by Disruption Type
+              <span className="inline-flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-[#8b95a5]" /> Gold articles and clusters by disruption type</span>
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               Breakdown of corroborated Gold articles across threat categories
             </p>
           </CardHeader>
           <CardContent>
-            <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-3.5 space-y-2.5 max-h-[195px] overflow-y-auto">
+            <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-3.5 space-y-2.5 max-h-[195px] overflow-y-auto">
               {eventBreakdown.length === 0 ? (
                 <div className="py-10 text-center text-xs text-muted-foreground">
                   No active Gold disruption categories for this date yet.
@@ -934,15 +841,15 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                   return (
                     <div key={ev.event} className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-mono">
-                        <span className="font-semibold text-[#ecebe6] uppercase">
-                          ⚠️ {ev.event.replace(/_/g, " ")}
+                        <span className="font-semibold text-[#e6edf3]">
+                          {eventMeta(ev.event).label}
                         </span>
                         <span className="text-emerald-400">
                           {ev.goldArticles} arts ({ev.goldClusters}{" "}
                           {ev.goldClusters === 1 ? "cluster" : "clusters"})
                         </span>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-[#1c1f1c] overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-[#151b23] overflow-hidden">
                         <div
                           className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
                           style={{ width: `${pct}%` }}
@@ -960,11 +867,11 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
       {/* 3b. Cloud Lakehouse Sync (Cloudflare R2) & Collected Storage Summary */}
       {(snapshot.cloud_lakehouse || snapshot.archive_status) && (
         <div className="grid gap-4 lg:grid-cols-12">
-          <Card className="lg:col-span-6 bg-[#181a18] border-[#2e312e]">
+          <Card className="lg:col-span-6 bg-[#151b23] border-[#2a323d]">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm sm:text-base">
-                  ☁️ Cloud Medallion Storage (Cloudflare R2)
+                  <span className="inline-flex items-center gap-2"><Cloud className="h-4 w-4 text-[#8b95a5]" /> Cloud medallion storage (Cloudflare R2)</span>
                 </CardTitle>
                 <Badge
                   variant={
@@ -979,7 +886,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
               </div>
               <p className="text-xs text-muted-foreground">
                 Window:{" "}
-                <span className="font-mono text-[#ecebe6]">
+                <span className="font-mono text-[#e6edf3]">
                   {scopeMode === "all_48h"
                     ? snapshot.rolling_48h_window || snapshot.window || snapshot.date
                     : snapshot.date}
@@ -996,27 +903,27 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
               </p>
             </CardHeader>
             <CardContent className="space-y-2 text-xs font-mono">
-              <div className="rounded-lg border border-[#2e312e] bg-[#121312] p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-[#2a323d] bg-[#0d1117] p-2.5 space-y-1.5">
                 <div className="flex justify-between gap-2">
-                  <span className="text-amber-300">🥉 Bronze URI:</span>
-                  <span className="text-[#ecebe6] truncate">
+                  <span className="text-amber-300"><LayerDot layer="bronze" />Bronze URI:</span>
+                  <span className="text-[#e6edf3] truncate">
                     {snapshot.cloud_lakehouse?.bronze_uri || "s3a://bigwarn/bronze"}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-sky-300">🥈 Silver URI:</span>
-                  <span className="text-[#ecebe6] truncate">
+                  <span className="text-sky-300"><LayerDot layer="silver" />Silver URI:</span>
+                  <span className="text-[#e6edf3] truncate">
                     {snapshot.cloud_lakehouse?.silver_uri || "s3a://bigwarn/silver"}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-emerald-300">🥇 Gold URI:</span>
-                  <span className="text-[#ecebe6] truncate">
+                  <span className="text-emerald-300"><LayerDot layer="gold" />Gold URI:</span>
+                  <span className="text-[#e6edf3] truncate">
                     {snapshot.cloud_lakehouse?.gold_uri || "s3a://bigwarn/gold"}
                   </span>
                 </div>
                 {snapshot.cloud_lakehouse?.last_sync_at && (
-                  <div className="flex justify-between gap-2 pt-1 border-t border-[#2e312e] text-[11px] text-[#9a988f]">
+                  <div className="flex justify-between gap-2 pt-1 border-t border-[#2a323d] text-[11px] text-[#8b95a5]">
                     <span>Last R2 Sync:</span>
                     <span>{snapshot.cloud_lakehouse.last_sync_at}</span>
                   </div>
@@ -1025,11 +932,11 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-6 bg-[#181a18] border-[#2e312e]">
+          <Card className="lg:col-span-6 bg-[#151b23] border-[#2a323d]">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm sm:text-base">
-                  🗄️ Collected Raw Streams &amp; 48h Retention Archives
+                  <span className="inline-flex items-center gap-2"><Archive className="h-4 w-4 text-[#8b95a5]" /> Collected raw streams and 48h retention archives</span>
                 </CardTitle>
                 <Badge variant="outline" className="font-mono text-[10.5px]">
                   {snapshot.archive_status?.local_log_files?.length || 0} Local •{" "}
@@ -1041,9 +948,9 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
               </p>
             </CardHeader>
             <CardContent>
-              <div className="rounded-lg border border-[#2e312e] bg-[#121312] p-2.5 max-h-[140px] overflow-y-auto space-y-1 font-mono text-[11px]">
+              <div className="rounded-lg border border-[#2a323d] bg-[#0d1117] p-2.5 max-h-[140px] overflow-y-auto space-y-1 font-mono text-[11px]">
                 {(snapshot.archive_status?.local_log_files || []).map((f) => (
-                  <div key={f.name} className="flex justify-between text-[#ecebe6]">
+                  <div key={f.name} className="flex justify-between text-[#e6edf3]">
                     <span className="truncate">{f.name}</span>
                     <span className="text-sky-300 shrink-0 ml-2">
                       {(f.size_bytes / (1024 * 1024)).toFixed(2)} MB
@@ -1052,7 +959,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                 ))}
                 {(snapshot.archive_status?.last_run?.uploaded || []).slice(0, 6).map((k) => (
                   <div key={k} className="text-[10.5px] text-emerald-300/90 truncate">
-                    ☁️ {k}
+                    <Cloud className="mr-1 inline h-3 w-3" />{k}
                   </div>
                 ))}
               </div>
@@ -1067,7 +974,7 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base">
-                🥇 Gold Table: Multi-Source Corroborated Area Disruption Alerts
+                <span className="inline-flex items-center gap-2"><LayerDot layer="gold" />Gold table: multi-source corroborated area alerts</span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
                 Each row represents an aggregated `(Area, Disruption Type)` topic
@@ -1092,9 +999,9 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                     onClick={() => onSelectArea && onSelectArea(cl.area)}
                     className="font-bold text-sm text-primary hover:underline text-left"
                   >
-                    📍 {cl.area}
+                    <MapPin className="mr-0.5 inline h-3 w-3" />{cl.area}
                   </button>
-                  <Badge variant="destructive">⚠️ {cl.event_type}</Badge>
+                  <Badge variant="destructive"><AlertTriangle className="h-3 w-3" /> {eventMeta(cl.event_type).label}</Badge>
                 </div>
 
                 <a
@@ -1164,14 +1071,14 @@ export function MedallionExplorer({ snapshot, items = [], onSelectArea }: Props)
                         onClick={() => onSelectArea && onSelectArea(cl.area)}
                         className="font-semibold text-primary hover:underline"
                       >
-                        📍 {cl.area}
+                        <MapPin className="mr-0.5 inline h-3 w-3" />{cl.area}
                       </button>
                       <div className="font-mono text-[10px] text-muted-foreground">
                         {cl.lat.toFixed(4)}°N, {cl.lon.toFixed(4)}°E
                       </div>
                     </td>
                     <td className="p-2.5">
-                      <Badge variant="destructive">⚠️ {cl.event_type}</Badge>
+                      <Badge variant="destructive"><AlertTriangle className="h-3 w-3" /> {eventMeta(cl.event_type).label}</Badge>
                     </td>
                     <td className="p-2.5">
                       <div className="flex items-center gap-1.5">

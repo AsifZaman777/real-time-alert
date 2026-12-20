@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readDayItems, todayDhaka } from "@/lib/server-stream";
-import { fetchFromRemoteBackend } from "@/lib/proxy-backend";
+import {
+  fetchFromRemoteBackend,
+  NO_STORE_HEADERS,
+  remoteIsOnlySource,
+} from "@/lib/proxy-backend";
 import {
   getAdminSessionFromRequest,
   unauthorizedAdminResponse,
@@ -19,6 +23,22 @@ export async function GET(req: NextRequest) {
     return new NextResponse("bad date", { status: 400 });
   }
   const remote = await fetchFromRemoteBackend(`/api/v1/items?date=${date}&after=${after}`);
-  if (remote) return NextResponse.json(remote);
-  return NextResponse.json(readDayItems(date, after));
+  if (remote) {
+    return NextResponse.json(
+      { ...remote, source: "remote", served_at: new Date().toISOString() },
+      { headers: NO_STORE_HEADERS }
+    );
+  }
+  if (remoteIsOnlySource()) {
+    // Never answer with an empty list when the feed is merely unreachable:
+    // the client would wipe the articles it is already showing.
+    return NextResponse.json(
+      { error: "feed_backend_unreachable" },
+      { status: 502, headers: NO_STORE_HEADERS }
+    );
+  }
+  return NextResponse.json(
+    { ...readDayItems(date, after), source: "local", served_at: new Date().toISOString() },
+    { headers: NO_STORE_HEADERS }
+  );
 }

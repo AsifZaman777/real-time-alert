@@ -20,12 +20,37 @@ export function getRemoteBackendUrl(): string | null {
   return envUrl || null;
 }
 
-export async function fetchFromRemoteBackend(endpointPath: string): Promise<any | null> {
+/**
+ * Circuit breaker for the remote feed backend.
+ *
+ * Previously every admin poll waited the full timeout (12 s) whenever the
+ * remote backend was slow or unreachable before falling back to local files,
+ * which is why freshly signed-in admins saw an empty console for a long time.
+ * After a failure we now skip the remote for a short cool-down window and
+ * serve local data immediately (when local data exists).
+ */
+const REMOTE_TIMEOUT_MS = 8000;
+const REMOTE_COOLDOWN_MS = 20000;
+let remoteDownUntil = 0;
+
+export function isRemoteBackendCoolingDown(): boolean {
+  return Date.now() < remoteDownUntil;
+}
+
+export async function fetchFromRemoteBackend(
+  endpointPath: string,
+  opts: { timeoutMs?: number; bypassBreaker?: boolean } = {}
+): Promise<any | null> {
   const base = getRemoteBackendUrl();
   if (!base) return null;
+  // Only short-circuit when there is a local fallback to serve instead;
+  // otherwise (e.g. on Vercel) always try the remote.
+  if (!opts.bypassBreaker && isRemoteBackendCoolingDown() && hasLocalStreamFiles()) {
+    return null;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? REMOTE_TIMEOUT_MS);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
     const headers: Record<string, string> = {};
     const token = (process.env.BIGWARN_FEED_TOKEN || "").trim();
     if (token) {
@@ -36,13 +61,27 @@ export async function fetchFromRemoteBackend(endpointPath: string): Promise<any 
       signal: controller.signal,
       headers,
     });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    return await res.json();
+    if (!res.ok) {
+      if (res.status >= 500) remoteDownUntil = Date.now() + REMOTE_COOLDOWN_MS;
+      return null;
+    }
+    const json = await res.json();
+    remoteDownUntil = 0;
+    return json;
   } catch {
+    remoteDownUntil = Date.now() + REMOTE_COOLDOWN_MS;
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** True when a remote backend is configured and no local stream files can stand in for it. */
+export function remoteIsOnlySource(): boolean {
+  return Boolean(getRemoteBackendUrl()) && !hasLocalStreamFiles();
+}
+
+export const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" } as const;
 
 export function resolveR2BackendCandidates(): string[] {
   const candidates: string[] = [];

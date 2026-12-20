@@ -5,6 +5,7 @@ import {
   getAdminSessionFromCookies,
   isAdminAuthConfigured,
 } from "@/lib/admin-auth";
+import { todayDhaka } from "@/lib/server-stream";
 
 export const dynamic = "force-dynamic";
 
@@ -21,5 +22,5 @@ export default function HomePage() {
     );
   }
 
-  return <AdminDashboard adminId={session.adminId} />;
+  return <AdminDashboard adminId={session.adminId} initialDay={todayDhaka()} />;
 }

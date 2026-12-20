@@ -234,7 +234,7 @@ export default function PwaMobileAppPage() {
         const c = L.circle([z.lat, z.lon], { radius: 420, color: tier.core, weight: 1.5, fillColor: tier.outer, fillOpacity: tier.op }).addTo(heatGroup);
         c.on('click', function(ev) {
           L.DomEvent.stopPropagation(ev);
-          hud.innerHTML = '<div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:4px;"><span>📡 ' + esc(z.area) + '</span><span>' + z.total_mobiles + ' devices</span></div>'
+          hud.innerHTML = '<div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:4px;"><span>' + esc(z.area) + '</span><span>' + z.total_mobiles + ' devices</span></div>'
             + '<div style="font-size:11px;color:#475569;">Static: ' + z.mobiles_stuck + ' (' + z.stuck_percent + '%) • Moving: ' + z.mobiles_moving + ' • Avg: ' + z.avg_speed_kmh + ' km/h</div>';
           hud.style.display = 'block';
         });
@@ -443,7 +443,7 @@ export default function PwaMobileAppPage() {
       {selectedArea && (
         <div className="absolute inset-x-3 bottom-4 z-30 mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="font-extrabold text-sm text-slate-900">📍 {selectedArea} Alerts</h3>
+            <h3 className="flex items-center gap-1.5 font-extrabold text-sm text-slate-900"><MapPin className="h-4 w-4 text-slate-500" />{selectedArea} alerts</h3>
             <button
               onClick={() => setSelectedArea(null)}
               className="rounded-lg bg-slate-100 p-1 text-slate-600"

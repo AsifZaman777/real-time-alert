@@ -4,6 +4,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Activity,
+  CircleDot,
+  List,
+  Map as MapIcon,
+  MapPin,
+  RadioTower,
+  RefreshCw,
+  Smartphone,
+  Users,
+} from "lucide-react";
 
 export interface BleScannerRow {
   device_id: string;
@@ -236,7 +247,7 @@ function DeviceModelsBreakdown({
     const peerCount =
       (scanner.ble_count || 0) + (scanner.wifi_mobile_count || 0);
     return (
-      <span className="text-[11px] font-mono text-[#9a988f]">
+      <span className="text-[11px] font-mono text-[#8b95a5]">
         {peerCount > 0
           ? `${peerCount} unnamed peer(s) detected`
           : "No nearby devices advertised"}
@@ -249,7 +260,7 @@ function DeviceModelsBreakdown({
       case "phone":
         return "bg-sky-950/75 text-sky-200 border border-sky-700/60";
       case "router":
-        return "bg-[#242724] text-[#c2c0b6] border border-[#3a3e3a]";
+        return "bg-[#242724] text-[#c9d1d9] border border-[#3a3e3a]";
       case "audio":
         return "bg-amber-950/40 text-amber-200/90 border border-amber-800/40";
       case "tv_pc":
@@ -282,7 +293,7 @@ function DeviceModelsBreakdown({
 
       {(filtTotal > 0 || shownFiltered.length > 0) && (
         <div className="space-y-1">
-          <div className="text-[10px] font-mono text-[#9a988f]">
+          <div className="text-[10px] font-mono text-[#8b95a5]">
             Filtered Out: {filtRouters} Router • {filtAudio} Earbud/Watch •{" "}
             {filtOther} TV/PC
           </div>
@@ -466,10 +477,10 @@ export function BleCrowdDashboard() {
       const isStatic = z.mobility_state === 'STATIC' || (z.stuck_percent || 0) >= 65;
       const badgeBg = isStatic ? '#450A0A' : (z.mobility_state === 'SLOW_MOVING' ? '#FEF3C7' : '#DCFCE7');
       const badgeCol = isStatic ? '#FECACA' : (z.mobility_state === 'SLOW_MOVING' ? '#B45309' : '#15803D');
-      const stateText = isStatic ? '🔴 STATIC CROWD' : (z.mobility_state === 'SLOW_MOVING' ? '🟡 SLOW CROWD' : '🟢 MOVING FLOW');
+      const stateText = isStatic ? 'STATIC CROWD' : (z.mobility_state === 'SLOW_MOVING' ? 'SLOW CROWD' : 'MOVING FLOW');
 
       hud.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
-        + '<span style="font-size:14.5px;font-weight:800;">📡 ' + esc(z.area) + '</span>'
+        + '<span style="font-size:14.5px;font-weight:800;">' + esc(z.area) + '</span>'
         + '<span style="font-size:10px;font-weight:800;padding:2.5px 8px;border-radius:999px;background:' + badgeBg + ';color:' + badgeCol + ';">' + stateText + '</span>'
         + '</div>'
         + '<div style="font-size:11px;font-weight:700;background:#F1F5F9;padding:6px 8px;border-radius:8px;margin-bottom:8px;">'
@@ -647,7 +658,7 @@ export function BleCrowdDashboard() {
   return (
     <div className="space-y-6">
       {/* 1. Top Live Multi-Radio Crowd-Sourcing Observatory Header (Read-Only View of Active Mobile App Users) */}
-      <div className="rounded-xl border border-[#2e312e] bg-[#181a18] p-4">
+      <div className="rounded-xl border border-[#2a323d] bg-[#151b23] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="relative flex h-3 w-3">
@@ -655,10 +666,10 @@ export function BleCrowdDashboard() {
               <span className="relative inline-flex rounded-full h-3 w-3 bg-sky-500" />
             </span>
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-[#ecebe6] m-0">
-                📡 Multi-Radio Proximity Crowd-Sourcing (BLE + Wi-Fi [BT Off] + 4G Cell Load) &amp; Live Mobility Heatmap
+              <h2 className="text-sm sm:text-base font-bold text-[#e6edf3] m-0">
+                <span className="inline-flex items-center gap-1.5"><RadioTower className="h-4 w-4 text-[#8b95a5] shrink-0" />Multi-radio crowd sensing (BLE, Wi-Fi, cellular load) and mobility heatmap</span>
               </h2>
-              <p className="text-xs text-[#9a988f] m-0">
+              <p className="text-xs text-[#8b95a5] m-0">
                 Live telemetry streamed from active BigWarn mobile app users scanning nearby BLE devices (40m), Wi-Fi mobile peers with Bluetooth OFF (50m), 4G cell tower congestion, and GPS velocity.
               </p>
             </div>
@@ -669,43 +680,43 @@ export function BleCrowdDashboard() {
             size="sm"
             onClick={fetchCrowdSnapshot}
           >
-            ↻ Refresh Live Feed
+            <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </Button>
         </div>
       </div>
 
       {/* 2. Top 4 BLE + Wi-Fi + 4G Crowd Telemetry KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-sky-400 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-sky-400 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-[#9a988f] uppercase">
-              📱 Open App Multi-Radio Scanners
+            <CardTitle className="text-xs text-[#8b95a5] uppercase">
+              <span className="inline-flex items-center gap-1.5"><Smartphone className="h-3.5 w-3.5 shrink-0" />Active app scanners</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold font-mono text-sky-400">
               {summary.active_scanner_apps}
             </div>
-            <div className="text-[11px] text-[#9a988f] mt-1">
-              Across <b className="text-[#ecebe6]">{summary.active_zones_count}</b>{" "}
+            <div className="text-[11px] text-[#8b95a5] mt-1">
+              Across <b className="text-[#e6edf3]">{summary.active_zones_count}</b>{" "}
               area(s) • 4G Load:{" "}
               <b className="text-sky-300">{summary.avg_cell_load_percent || 0}%</b>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-l-4 border-l-amber-400 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-amber-400 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-[#9a988f] uppercase">
-              📡 Surrounding Crowd Detected
+            <CardTitle className="text-xs text-[#8b95a5] uppercase">
+              <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5 shrink-0" />Surrounding crowd detected</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold font-mono text-amber-400">
               {summary.total_crowd_devices}
             </div>
-            <div className="text-[11px] text-[#9a988f] mt-1">
-              +<b className="text-[#ecebe6]">{summary.total_ble_detected}</b> BLE • +
+            <div className="text-[11px] text-[#8b95a5] mt-1">
+              +<b className="text-[#e6edf3]">{summary.total_ble_detected}</b> BLE • +
               <b className="text-amber-300">
                 {summary.total_wifi_mobile_detected || 0}
               </b>{" "}
@@ -714,40 +725,40 @@ export function BleCrowdDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-l-4 border-l-red-500 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-red-500 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-[#9a988f] uppercase">
-              🔴 Static / Stuck Crowd
+            <CardTitle className="text-xs text-[#8b95a5] uppercase">
+              <span className="inline-flex items-center gap-1.5"><CircleDot className="h-3.5 w-3.5 text-[#dc3c3d] shrink-0" />Static / stuck crowd</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold font-mono text-red-400">
               {summary.total_static_devices}{" "}
-              <span className="text-sm font-normal text-[#9a988f]">
+              <span className="text-sm font-normal text-[#8b95a5]">
                 ({staticPctGlobal}%)
               </span>
             </div>
-            <div className="text-[11px] text-[#9a988f] mt-1">
+            <div className="text-[11px] text-[#8b95a5] mt-1">
               <b className="text-red-300">{summary.static_hotspots_count}</b>{" "}
               static hotspot zone(s) (&lt; 3.5 km/h)
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-l-4 border-l-emerald-500 bg-[#181a18] border-[#2e312e]">
+        <Card className="border-l-4 border-l-emerald-500 bg-[#151b23] border-[#2a323d]">
           <CardHeader className="pb-1">
-            <CardTitle className="text-xs text-[#9a988f] uppercase">
-              🟢 Moving Crowd Flow
+            <CardTitle className="text-xs text-[#8b95a5] uppercase">
+              <span className="inline-flex items-center gap-1.5"><Activity className="h-3.5 w-3.5 text-[#0aac23] shrink-0" />Moving crowd flow</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-extrabold font-mono text-emerald-400">
               {summary.total_moving_devices}{" "}
-              <span className="text-sm font-normal text-[#9a988f]">
+              <span className="text-sm font-normal text-[#8b95a5]">
                 ({movingPctGlobal}%)
               </span>
             </div>
-            <div className="text-[11px] text-[#9a988f] mt-1">
+            <div className="text-[11px] text-[#8b95a5] mt-1">
               Active moving BLE peers (&ge; 3.5 km/h)
             </div>
           </CardContent>
@@ -755,12 +766,12 @@ export function BleCrowdDashboard() {
       </div>
 
       {/* 3. Interactive Bangladesh BLE Crowd Heatmap Map */}
-      <Card className="bg-[#181a18] border-[#2e312e]">
+      <Card className="bg-[#151b23] border-[#2a323d]">
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-sm sm:text-base">
-                🗺️ Live Bangladesh BLE Crowd Heatmap (Click Any Heatmap to Inspect Static vs. Moving Crowd)
+                <span className="inline-flex items-center gap-1.5"><MapIcon className="h-4 w-4 text-muted-foreground shrink-0" />Crowd heatmap: select a zone to inspect static vs. moving crowd</span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
                 Dark Crimson / Maroon indicates a dense STATIC crowd; Amber / Green indicates a MOVING flow.
@@ -777,7 +788,7 @@ export function BleCrowdDashboard() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="h-[420px] w-full rounded-xl overflow-hidden border border-[#2e312e]">
+          <div className="h-[420px] w-full rounded-xl overflow-hidden border border-[#2a323d]">
             <iframe
               ref={iframeRef}
               srcDoc={mapHtml}
@@ -790,12 +801,12 @@ export function BleCrowdDashboard() {
       </Card>
 
       {/* 4. Live Table: Crowd Around Opened App Users (Location, BLE Count, Static vs Moving, Crowd Pattern) */}
-      <Card className="bg-[#181a18] border-[#2e312e]">
+      <Card className="bg-[#151b23] border-[#2a323d]">
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="text-sm sm:text-base">
-                📋 Live BLE Crowd Telemetry Table — Crowd Around Opened App User
+                <span className="inline-flex items-center gap-1.5"><List className="h-4 w-4 text-muted-foreground shrink-0" />Crowd telemetry around active app users</span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
                 Real-time breakdown of the BLE crowd detected around each opened mobile app user, their location, static vs. moving ratio, and crowd pattern. Click any row to focus the heatmap.
@@ -816,11 +827,11 @@ export function BleCrowdDashboard() {
                 <div
                   key={sc.device_id}
                   onClick={() => handleFocusZone(sc.lat, sc.lon, sc.area)}
-                  className="cursor-pointer rounded-xl border border-[#2e312e] bg-[#121312] p-3 text-xs space-y-2 hover:border-sky-400"
+                  className="cursor-pointer rounded-xl border border-[#2a323d] bg-[#0d1117] p-3 text-xs space-y-2 hover:border-sky-400"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-sm text-sky-400">
-                      📍 {sc.area} ({sc.city})
+                      <MapPin className="mr-1 inline h-3.5 w-3.5" />{sc.area} ({sc.city})
                     </span>
                     <Badge
                       variant={
@@ -832,23 +843,23 @@ export function BleCrowdDashboard() {
                       }
                     >
                       {isStatic
-                        ? "🔴 STATIC"
+                        ? "Static"
                         : isSlow
-                        ? "🟡 SLOW"
-                        : "🟢 MOVING"}
+                        ? "Slow"
+                        : "Moving"}
                     </Badge>
                   </div>
 
-                  <div className="text-[#ecebe6] font-semibold">
+                  <div className="text-[#e6edf3] font-semibold">
                     {sc.crowd_pattern}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-center font-mono pt-1">
-                    <div className="rounded-lg bg-[#181a18] p-2 border border-[#2e312e]">
+                    <div className="rounded-lg bg-[#151b23] p-2 border border-[#2a323d]">
                       <div className="text-sm font-bold text-amber-400">
                         {sc.total_crowd_around_me}
                       </div>
-                      <div className="text-[10px] text-[#9a988f]">
+                      <div className="text-[10px] text-[#8b95a5]">
                         Crowd Around Opened App User
                       </div>
                     </div>
@@ -866,7 +877,7 @@ export function BleCrowdDashboard() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between text-[11px] text-[#9a988f] font-mono pt-1">
+                  <div className="flex flex-wrap items-center justify-between text-[11px] text-[#8b95a5] font-mono pt-1">
                     <span>Opened App User: {sc.device_label}</span>
                     <span>
                       +{sc.ble_count} BLE • +{sc.wifi_mobile_count || 0} Wi-Fi
@@ -874,7 +885,7 @@ export function BleCrowdDashboard() {
                     <span>4G Load: {sc.cell_load_percent || 0}%</span>
                     <span>Speed: {sc.speed_kmh} km/h</span>
                   </div>
-                  <div className="pt-1.5 border-t border-[#2e312e]/70">
+                  <div className="pt-1.5 border-t border-[#2a323d]/70">
                     <DeviceModelsBreakdown
                       scanner={sc}
                       expanded={Boolean(expandedDevices[sc.device_id])}
@@ -887,7 +898,7 @@ export function BleCrowdDashboard() {
               );
             })}
             {(!snapshot?.scanners || snapshot.scanners.length === 0) && (
-              <div className="p-6 text-center text-xs text-[#9a988f] rounded-xl border border-[#2e312e] bg-[#121312]">
+              <div className="p-6 text-center text-xs text-[#8b95a5] rounded-xl border border-[#2a323d] bg-[#0d1117]">
                 No opened mobile app users are currently transmitting multi-radio scans. Open the BigWarn app on an Android phone with Location, Wi-Fi &amp; Bluetooth enabled to stream the live crowd around that opened app user.
               </div>
             )}
@@ -897,7 +908,7 @@ export function BleCrowdDashboard() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#2e312e] bg-[#121312] text-[#9a988f]">
+                <tr className="border-b border-[#2a323d] bg-[#0d1117] text-[#8b95a5]">
                   <th className="p-2.5">Opened App User</th>
                   <th className="p-2.5">Location</th>
                   <th className="p-2.5 text-right">Crowd</th>
@@ -916,26 +927,26 @@ export function BleCrowdDashboard() {
                     <tr
                       key={sc.device_id}
                       onClick={() => handleFocusZone(sc.lat, sc.lon, sc.area)}
-                      className="cursor-pointer border-b border-[#2e312e]/70 hover:bg-[#222522] align-top"
+                      className="cursor-pointer border-b border-[#2a323d]/70 hover:bg-[#222522] align-top"
                     >
                       <td className="p-2.5 whitespace-nowrap">
-                        <div className="font-semibold text-[#ecebe6] flex items-center gap-1.5">
+                        <div className="font-semibold text-[#e6edf3] flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                           {sc.device_label}
                         </div>
-                        <div className="font-mono text-[10.5px] text-[#9a988f]">
+                        <div className="font-mono text-[10.5px] text-[#8b95a5]">
                           id: {sc.device_id}
                         </div>
                       </td>
 
                       <td className="p-2.5 whitespace-nowrap">
                         <div className="font-bold text-sky-400">
-                          📍 {sc.area}{" "}
-                          <span className="text-[11px] font-normal text-[#9a988f]">
+                          <MapPin className="mr-1 inline h-3.5 w-3.5" />{sc.area}{" "}
+                          <span className="text-[11px] font-normal text-[#8b95a5]">
                             ({sc.city})
                           </span>
                         </div>
-                        <div className="font-mono text-[10.5px] text-[#9a988f]">
+                        <div className="font-mono text-[10.5px] text-[#8b95a5]">
                           {sc.lat.toFixed(4)}°N, {sc.lon.toFixed(4)}°E
                         </div>
                       </td>
@@ -944,7 +955,7 @@ export function BleCrowdDashboard() {
                         <span className="text-sm font-extrabold text-amber-400">
                           {sc.total_crowd_around_me}
                         </span>
-                        <div className="text-[10px] text-[#9a988f]">
+                        <div className="text-[10px] text-[#8b95a5]">
                           peak: {sc.peak_threshold}
                         </div>
                       </td>
@@ -959,10 +970,10 @@ export function BleCrowdDashboard() {
                             ? ` (P2P:${sc.wifi_p2p_count || 0} LAN:${sc.wifi_lan_count || 0} HS:${sc.wifi_hotspot_count || 0})`
                             : ""}
                         </div>
-                        <div className="text-[10px] text-[#9a988f] mt-0.5">
+                        <div className="text-[10px] text-[#8b95a5] mt-0.5">
                           {sc.cell_network_type || "4G"}: {sc.cell_load_percent || 0}% ({sc.cell_rsrp_dbm ?? -85} dBm)
                         </div>
-                        <div className="text-[10px] text-[#9a988f]">
+                        <div className="text-[10px] text-[#8b95a5]">
                           {sc.avg_rssi_dbm} dBm • {sc.density_per_100m2}/100m²
                         </div>
                       </td>
@@ -1005,16 +1016,16 @@ export function BleCrowdDashboard() {
                             }
                           >
                             {isStatic
-                              ? "🔴 STATIC / STUCK"
+                              ? "Static / stuck"
                               : isSlow
-                              ? "🟡 SLOW CRAWL"
-                              : "🟢 MOVING"}
+                              ? "Slow crawl"
+                              : "Moving"}
                           </Badge>
-                          <span className="font-mono text-[11px] font-semibold text-[#ecebe6]">
+                          <span className="font-mono text-[11px] font-semibold text-[#e6edf3]">
                             {sc.speed_kmh} km/h
                           </span>
                         </div>
-                        <div className="font-medium text-[11.5px] text-[#ecebe6]">
+                        <div className="font-medium text-[11.5px] text-[#e6edf3]">
                           {sc.crowd_pattern}
                         </div>
                       </td>
@@ -1031,7 +1042,7 @@ export function BleCrowdDashboard() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="p-8 text-center text-xs text-[#9a988f]"
+                      className="p-8 text-center text-xs text-[#8b95a5]"
                     >
                       No opened mobile app users are currently transmitting BLE scans. Open the BigWarn app on an Android phone with Bluetooth &amp; GPS enabled to stream the live BLE crowd around that opened app user.
                     </td>
@@ -1048,18 +1059,18 @@ export function BleCrowdDashboard() {
         <CardHeader className="pb-2">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div>
-              <CardTitle className="text-base font-bold text-[#ecebe6] flex items-center gap-2">
+              <CardTitle className="text-base font-bold text-[#e6edf3] flex items-center gap-2">
                 <span>Primary Crowd Characteristics &amp; False-Alert Profiler</span>
                 <Badge variant="outline">
                   {analytics?.summary?.total_primary_pings ?? 0} Stored Pings
                 </Badge>
               </CardTitle>
-              <p className="text-xs text-[#9a988f] mt-1">
+              <p className="text-xs text-[#8b95a5] mt-1">
                 Persistent primary hardware telemetry archived daily to{" "}
                 <code>crowd_telemetry_YYYY-MM-DD.jsonl</code> &amp; Cloudflare R2 (
                 <code>crowd/raw/</code> + <code>crowd/gold/</code>). Ranks{" "}
-                <strong className="text-[#ecebe6]">busiest areas</strong> and{" "}
-                <strong className="text-[#ecebe6]">false-alert prone hotspots</strong>{" "}
+                <strong className="text-[#e6edf3]">busiest areas</strong> and{" "}
+                <strong className="text-[#e6edf3]">false-alert prone hotspots</strong>{" "}
                 from ambient noise, chronic static dwell, and uncorroborated spikes.
               </p>
             </div>
@@ -1069,7 +1080,7 @@ export function BleCrowdDashboard() {
                 value={exportDate}
                 onChange={(e) => setExportDate(e.target.value)}
                 aria-label="Filter export date"
-                className="h-8 rounded-md border border-[#2e312e] bg-[#161816] px-2 text-xs text-[#ecebe6]"
+                className="h-8 rounded-md border border-[#2a323d] bg-[#121820] px-2 text-xs text-[#e6edf3]"
               >
                 <option value="all">All Dates</option>
                 {(analytics?.summary?.telemetry_dates ?? []).map((d) => (
@@ -1083,7 +1094,7 @@ export function BleCrowdDashboard() {
                 value={exportArea}
                 onChange={(e) => setExportArea(e.target.value)}
                 aria-label="Filter export area"
-                className="h-8 rounded-md border border-[#2e312e] bg-[#161816] px-2 text-xs text-[#ecebe6]"
+                className="h-8 rounded-md border border-[#2a323d] bg-[#121820] px-2 text-xs text-[#e6edf3]"
               >
                 <option value="">All Areas</option>
                 {(analytics?.areas ?? []).map((a) => (
@@ -1124,27 +1135,27 @@ export function BleCrowdDashboard() {
         <CardContent className="space-y-4">
           {/* Analytics Summary Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-lg border border-[#2e312e] bg-[#1c1e1c] px-3 py-2.5">
-              <div className="text-[11px] font-medium text-[#9a988f]">
+            <div className="rounded-lg border border-[#2a323d] bg-[#151b23] px-3 py-2.5">
+              <div className="text-[11px] font-medium text-[#8b95a5]">
                 Tracked Areas
               </div>
-              <div className="text-xl font-bold text-[#ecebe6] mt-0.5">
+              <div className="text-xl font-bold text-[#e6edf3] mt-0.5">
                 {analytics?.summary?.tracked_areas_count ?? 0}
               </div>
-              <div className="text-[10.5px] text-[#9a988f]">
+              <div className="text-[10.5px] text-[#8b95a5]">
                 {analytics?.summary?.primary_files_count ?? 0} day file(s) •{" "}
                 {formatBytesCompact(analytics?.summary?.primary_bytes_total ?? 0)}
               </div>
             </div>
 
-            <div className="rounded-lg border border-[#2e312e] bg-[#1c1e1c] px-3 py-2.5">
-              <div className="text-[11px] font-medium text-[#9a988f]">
+            <div className="rounded-lg border border-[#2a323d] bg-[#151b23] px-3 py-2.5">
+              <div className="text-[11px] font-medium text-[#8b95a5]">
                 Busiest Area
               </div>
               <div className="text-base font-bold text-amber-300 mt-0.5 truncate">
                 {analytics?.summary?.busiest_area || "—"}
               </div>
-              <div className="text-[10.5px] text-[#9a988f]">
+              <div className="text-[10.5px] text-[#8b95a5]">
                 Avg {analytics?.summary?.busiest_area_avg_devices ?? 0} devices/scan
               </div>
             </div>
@@ -1156,7 +1167,7 @@ export function BleCrowdDashboard() {
               <div className="text-xl font-bold text-red-300 mt-0.5">
                 {analytics?.summary?.high_false_alert_areas_count ?? 0}
               </div>
-              <div className="text-[10.5px] text-[#9a988f]">
+              <div className="text-[10.5px] text-[#8b95a5]">
                 Need adaptive threshold bump
               </div>
             </div>
@@ -1168,7 +1179,7 @@ export function BleCrowdDashboard() {
               <div className="text-xl font-bold text-amber-300 mt-0.5">
                 {analytics?.summary?.moderate_false_alert_areas_count ?? 0}
               </div>
-              <div className="text-[10.5px] text-[#9a988f]">
+              <div className="text-[10.5px] text-[#8b95a5]">
                 Periodic static rush spikes
               </div>
             </div>
@@ -1177,18 +1188,18 @@ export function BleCrowdDashboard() {
           {/* Two-Column Analysis: Busiest Areas vs False-Alert Prone Hotspots */}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
             {/* Busiest Areas Ranking */}
-            <div className="rounded-lg border border-[#2e312e] bg-[#161816] overflow-hidden">
-              <div className="px-3 py-2.5 border-b border-[#2e312e] flex items-center justify-between">
+            <div className="rounded-lg border border-[#2a323d] bg-[#121820] overflow-hidden">
+              <div className="px-3 py-2.5 border-b border-[#2a323d] flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-300">
                   Busiest Areas Baseline (Historical)
                 </span>
-                <span className="text-[11px] text-[#9a988f]">
+                <span className="text-[11px] text-[#8b95a5]">
                   Click row for 24h profile
                 </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-[#1c1e1c] text-[#9a988f] text-[10.5px] uppercase">
+                  <thead className="bg-[#151b23] text-[#8b95a5] text-[10.5px] uppercase">
                     <tr>
                       <th className="p-2">Area</th>
                       <th className="p-2 text-right">Avg / P90 / Max</th>
@@ -1198,7 +1209,7 @@ export function BleCrowdDashboard() {
                       <th className="p-2 text-right">Pings</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#2e312e]">
+                  <tbody className="divide-y divide-[#2a323d]">
                     {(analytics?.busiest_areas ?? []).slice(0, 12).map((row) => {
                       const isSelected = activeProfileArea?.area === row.area;
                       return (
@@ -1206,14 +1217,14 @@ export function BleCrowdDashboard() {
                           key={row.area}
                           onClick={() => setSelectedProfileArea(row.area)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected ? "bg-sky-950/30" : "hover:bg-[#1c1e1c]"
+                            isSelected ? "bg-sky-950/30" : "hover:bg-[#151b23]"
                           }`}
                         >
                           <td className="p-2">
-                            <div className="font-semibold text-[#ecebe6]">
+                            <div className="font-semibold text-[#e6edf3]">
                               {row.area}
                             </div>
-                            <div className="text-[10px] text-[#9a988f]">
+                            <div className="text-[10px] text-[#8b95a5]">
                               {row.city} • {row.avg_speed_kmh} km/h
                             </div>
                           </td>
@@ -1221,22 +1232,22 @@ export function BleCrowdDashboard() {
                             <span className="font-bold text-amber-300">
                               {row.avg_devices}
                             </span>{" "}
-                            <span className="text-[#9a988f]">
+                            <span className="text-[#8b95a5]">
                               / {row.p90_devices} / {row.max_devices}
                             </span>
                           </td>
                           <td className="p-2 text-right font-mono text-sky-300">
                             {row.avg_ble_peers} / {row.avg_wifi_mobile}
                           </td>
-                          <td className="p-2 text-right font-mono text-[#ecebe6]">
+                          <td className="p-2 text-right font-mono text-[#e6edf3]">
                             {row.avg_cell_load_percent}%
                           </td>
-                          <td className="p-2 text-right font-mono text-[#9a988f]">
+                          <td className="p-2 text-right font-mono text-[#8b95a5]">
                             {row.peak_hour_dhaka !== null
                               ? `${String(row.peak_hour_dhaka).padStart(2, "0")}:00`
                               : "—"}
                           </td>
-                          <td className="p-2 text-right font-mono text-[#ecebe6]">
+                          <td className="p-2 text-right font-mono text-[#e6edf3]">
                             {row.sample_count}
                           </td>
                         </tr>
@@ -1246,7 +1257,7 @@ export function BleCrowdDashboard() {
                       <tr>
                         <td
                           colSpan={6}
-                          className="p-6 text-center text-xs text-[#9a988f]"
+                          className="p-6 text-center text-xs text-[#8b95a5]"
                         >
                           No primary crowd pings recorded yet. Once mobile scans arrive, persistent per-area baselines will populate automatically.
                         </td>
@@ -1258,16 +1269,16 @@ export function BleCrowdDashboard() {
             </div>
 
             {/* False-Alert Prone Places */}
-            <div className="rounded-lg border border-[#2e312e] bg-[#161816] overflow-hidden">
-              <div className="px-3 py-2.5 border-b border-[#2e312e] flex items-center justify-between">
+            <div className="rounded-lg border border-[#2a323d] bg-[#121820] overflow-hidden">
+              <div className="px-3 py-2.5 border-b border-[#2a323d] flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
                   False-Alert Prone Locations &amp; Threshold Calibration
                 </span>
-                <span className="text-[11px] text-[#9a988f]">
+                <span className="text-[11px] text-[#8b95a5]">
                   Score 0–100
                 </span>
               </div>
-              <div className="divide-y divide-[#2e312e] max-h-[380px] overflow-y-auto">
+              <div className="divide-y divide-[#2a323d] max-h-[380px] overflow-y-auto">
                 {(analytics?.false_alert_candidates ?? [])
                   .slice(0, 12)
                   .map((row) => {
@@ -1281,20 +1292,20 @@ export function BleCrowdDashboard() {
                       <div
                         key={row.area}
                         onClick={() => setSelectedProfileArea(row.area)}
-                        className="p-3 hover:bg-[#1c1e1c] cursor-pointer space-y-1.5"
+                        className="p-3 hover:bg-[#151b23] cursor-pointer space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-[#ecebe6]">
+                            <span className="font-bold text-xs text-[#e6edf3]">
                               {row.area}
                             </span>
                             <Badge variant={tierVariant}>
                               {row.false_alert_risk_tier} ({row.false_alert_risk_score})
                             </Badge>
                           </div>
-                          <div className="font-mono text-[11px] text-[#9a988f]">
+                          <div className="font-mono text-[11px] text-[#8b95a5]">
                             Threshold:{" "}
-                            <span className="text-[#ecebe6]">
+                            <span className="text-[#e6edf3]">
                               {row.peak_threshold}
                             </span>{" "}
                             →{" "}
@@ -1304,16 +1315,16 @@ export function BleCrowdDashboard() {
                           </div>
                         </div>
 
-                        <div className="text-[11px] text-[#9a988f] flex flex-wrap gap-3 font-mono">
+                        <div className="text-[11px] text-[#8b95a5] flex flex-wrap gap-3 font-mono">
                           <span>
                             Noise filtered/scan:{" "}
-                            <strong className="text-[#ecebe6]">
+                            <strong className="text-[#e6edf3]">
                               {row.avg_filtered_devices}
                             </strong>
                           </span>
                           <span>
                             Static:{" "}
-                            <strong className="text-[#ecebe6]">
+                            <strong className="text-[#e6edf3]">
                               {row.avg_static_percent}%
                             </strong>
                           </span>
@@ -1326,7 +1337,7 @@ export function BleCrowdDashboard() {
                           </span>
                         </div>
 
-                        <ul className="space-y-0.5 text-[11px] text-[#c7c5bc]">
+                        <ul className="space-y-0.5 text-[11px] text-[#c9d1d9]">
                           {(row.false_alert_reasons ?? []).map((reason, idx) => (
                             <li key={idx}>• {reason}</li>
                           ))}
@@ -1335,7 +1346,7 @@ export function BleCrowdDashboard() {
                     );
                   })}
                 {(analytics?.false_alert_candidates ?? []).length === 0 && (
-                  <div className="p-6 text-center text-xs text-[#9a988f]">
+                  <div className="p-6 text-center text-xs text-[#8b95a5]">
                     False-alert risk diagnostics will appear after crowd telemetry samples are collected.
                   </div>
                 )}
@@ -1345,13 +1356,13 @@ export function BleCrowdDashboard() {
 
           {/* Selected Area 24-Hour Dhaka Crowd Pattern */}
           {activeProfileArea && activeProfileArea.hourly_profile.length > 0 && (
-            <div className="rounded-lg border border-[#2e312e] bg-[#161816] p-3 space-y-2">
+            <div className="rounded-lg border border-[#2a323d] bg-[#121820] p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-[#ecebe6]">
+                <div className="text-xs font-bold text-[#e6edf3]">
                   24h Dhaka Hourly Baseline — {activeProfileArea.area} (
                   {activeProfileArea.city})
                 </div>
-                <div className="text-[11px] font-mono text-[#9a988f]">
+                <div className="text-[11px] font-mono text-[#8b95a5]">
                   P50: {activeProfileArea.p50_devices} • P90:{" "}
                   {activeProfileArea.p90_devices} • Max:{" "}
                   {activeProfileArea.max_devices} devices
@@ -1361,15 +1372,15 @@ export function BleCrowdDashboard() {
                 {activeProfileArea.hourly_profile.map((hb) => (
                   <div
                     key={hb.hour}
-                    className="rounded border border-[#2e312e] bg-[#1c1e1c] px-2 py-1.5 text-center"
+                    className="rounded border border-[#2a323d] bg-[#151b23] px-2 py-1.5 text-center"
                   >
-                    <div className="font-mono text-[10px] text-[#9a988f]">
+                    <div className="font-mono text-[10px] text-[#8b95a5]">
                       {hb.label}
                     </div>
                     <div className="font-mono text-xs font-bold text-amber-300">
                       {hb.avg_devices} avg
                     </div>
-                    <div className="font-mono text-[9.5px] text-[#9a988f]">
+                    <div className="font-mono text-[9.5px] text-[#8b95a5]">
                       max {hb.max_devices} ({hb.samples}x)
                     </div>
                   </div>
@@ -1380,8 +1391,8 @@ export function BleCrowdDashboard() {
 
           {/* Primary Daily Telemetry Files List */}
           {(analytics?.storage_files ?? []).length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9a988f]">
-              <span className="font-semibold text-[#ecebe6]">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8b95a5]">
+              <span className="font-semibold text-[#e6edf3]">
                 Primary Telemetry Files:
               </span>
               {(analytics?.storage_files ?? []).slice(0, 7).map((sf) => (
@@ -1392,7 +1403,7 @@ export function BleCrowdDashboard() {
                     setExportDate(sf.date);
                     window.location.href = `/api/crowd/export?date=${encodeURIComponent(sf.date)}&format=jsonl`;
                   }}
-                  className="rounded border border-[#2e312e] bg-[#1c1e1c] hover:border-sky-500/60 px-2 py-1 font-mono text-[10.5px] text-[#ecebe6] transition-colors"
+                  className="rounded border border-[#2a323d] bg-[#151b23] hover:border-sky-500/60 px-2 py-1 font-mono text-[10.5px] text-[#e6edf3] transition-colors"
                   title={`Download ${sf.filename} (${sf.r2_key})`}
                 >
                   {sf.filename} • {sf.records} pings • {formatBytesCompact(sf.bytes)}

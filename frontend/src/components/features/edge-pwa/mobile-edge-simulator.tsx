@@ -12,6 +12,25 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { haversineKm } from "@/lib/utils";
+import {
+  AlertTriangle,
+  BellRing,
+  CalendarPlus,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  Construction,
+  Home,
+  Lightbulb,
+  MapPin,
+  Navigation,
+  Plus,
+  Radio,
+  Route,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import { eventMeta } from "@/components/admin/event-meta";
 
 const DEFAULT_PROFILE: EdgeUserProfile = {
   homeArea: "Mirpur-10",
@@ -164,9 +183,11 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
         <Card className="border-primary/40">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
-              <Badge variant="default">📱 EDGE DEVICE PRIVACY GUARD</Badge>
+              <Badge variant="default">
+                <ShieldCheck className="h-3 w-3" /> On-device privacy
+              </Badge>
               <span className="font-mono text-[11px] text-muted-foreground">
-                Stored in On-Device Storage
+                Stored locally on the device
               </span>
             </div>
             <CardTitle className="mt-1 text-base">
@@ -182,7 +203,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block font-medium text-muted-foreground">
-                  📍 Current Live Area
+                  <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> Current area</span>
                 </label>
                 <select
                   value={profile.currentArea}
@@ -200,7 +221,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
               </div>
               <div>
                 <label className="mb-1 block font-medium text-muted-foreground">
-                  🏠 Home / Base Area
+                  <span className="inline-flex items-center gap-1"><Home className="h-3 w-3" /> Home area</span>
                 </label>
                 <select
                   value={profile.homeArea}
@@ -220,7 +241,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
 
             <div>
               <label className="mb-1 flex justify-between font-medium text-muted-foreground">
-                <span>📡 Proximity Alert Radius</span>
+                <span className="inline-flex items-center gap-1"><Radio className="h-3 w-3" /> Proximity alert radius</span>
                 <span className="font-mono text-foreground">
                   {profile.radiusKm} km
                 </span>
@@ -247,7 +268,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">
-              🗓️ Add Planned Trip / Edge To-Do
+              <span className="inline-flex items-center gap-2"><CalendarPlus className="h-4 w-4 text-muted-foreground" /> Add a planned trip</span>
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               If any blockade, clash, or strike hits your destination or route
@@ -299,7 +320,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
               />
             </div>
             <Button onClick={addTodo} className="w-full">
-              + Save To-Do Plan on Device
+              <Plus className="h-3.5 w-3.5" /> Save trip on device
             </Button>
           </CardContent>
         </Card>
@@ -312,7 +333,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base">
-                🚨 Live Proximity Push Alerts ({nearbyAlerts.length})
+                <span className="inline-flex items-center gap-2"><BellRing className="h-4 w-4 text-muted-foreground" /> Proximity push alerts ({nearbyAlerts.length})</span>
               </CardTitle>
               <Badge variant="location">
                 Near {profile.currentArea} (≤ {profile.radiusKm} km)
@@ -322,7 +343,8 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
           <CardContent className="space-y-2.5 pt-2">
             {nearbyAlerts.length === 0 ? (
               <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                ✅ No active disruptions reported within {profile.radiusKm} km
+                <CircleCheck className="mx-auto mb-1.5 h-4 w-4 text-success" />
+                No active disruptions reported within {profile.radiusKm} km
                 of <b>{profile.currentArea}</b> or <b>{profile.homeArea}</b>.
               </div>
             ) : (
@@ -334,9 +356,9 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <Badge variant="destructive">
-                        ⚠️ {cluster.event_type.toUpperCase()}
+                        <AlertTriangle className="h-3 w-3" /> {eventMeta(cluster.event_type).label}
                       </Badge>
-                      <Badge variant="location">📍 {cluster.area}</Badge>
+                      <Badge variant="location"><MapPin className="h-3 w-3" /> {cluster.area}</Badge>
                       <span className="font-mono text-[11px] text-muted-foreground">
                         {distKm === 0
                           ? "In your area"
@@ -357,7 +379,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                   </p>
                   {DETOUR_SUGGESTIONS[cluster.area] && (
                     <div className="mt-1.5 rounded bg-card/80 px-2.5 py-1.5 text-[11px] text-primary">
-                      🧭 <b>Suggested Detour:</b>{" "}
+                      <Navigation className="mr-1 inline h-3 w-3" /> <b>Suggested detour:</b>{" "}
                       {DETOUR_SUGGESTIONS[cluster.area]}
                     </div>
                   )}
@@ -371,7 +393,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">
-              🗺️ Planned To-Do & Route Corridor Impact Analysis
+              <span className="inline-flex items-center gap-2"><Route className="h-4 w-4 text-muted-foreground" /> Planned trips: route corridor impact</span>
             </CardTitle>
             <p className="text-xs text-muted-foreground">
               Checks every waypoint along your planned trips against real-time
@@ -404,7 +426,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="font-mono text-[11px] font-semibold text-primary">
-                        🕒 {todo.plannedTime}
+                        <Clock className="mr-0.5 inline h-3 w-3" /> {todo.plannedTime}
                       </span>{" "}
                       <span className="text-sm font-semibold">
                         {todo.title}
@@ -413,17 +435,18 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                     <div className="flex items-center gap-2">
                       {hits.length > 0 ? (
                         <Badge variant="destructive">
-                          ⚠️ {hits.length} Route Disruption(s)
+                          <AlertTriangle className="h-3 w-3" /> {hits.length} route disruption{hits.length === 1 ? "" : "s"}
                         </Badge>
                       ) : (
-                        <Badge variant="success">✅ Route Clear</Badge>
+                        <Badge variant="success"><CircleCheck className="h-3 w-3" /> Route clear</Badge>
                       )}
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => removeTodo(todo.id)}
+                        aria-label="Remove trip"
                       >
-                        ✕
+                        <X className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </div>
@@ -441,11 +464,11 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                                 : "bg-secondary text-secondary-foreground"
                             }`}
                           >
-                            {isHit ? "🚧 " : ""}
+                            {isHit ? <Construction className="mr-1 inline h-3 w-3" /> : null}
                             {area}
                           </span>
                           {idx < allRouteAreas.length - 1 && (
-                            <span className="text-muted-foreground">→</span>
+                            <ChevronRight className="h-3 w-3 text-muted-foreground" />
                           )}
                         </React.Fragment>
                       );
@@ -461,13 +484,13 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-semibold text-destructive">
-                              ⚠️ {h.event_type.toUpperCase()} at {h.area} (
+                              <AlertTriangle className="mr-1 inline h-3 w-3" />{eventMeta(h.event_type).label} at {h.area} (
                               {h.source_count} sources:{" "}
                               {h.sources.slice(0, 3).join(", ")})
                             </span>
                             {h.time_windows.length > 0 && (
                               <span className="font-mono text-[10px]">
-                                🕒 {h.time_windows.join(", ")}
+                                <Clock className="mr-0.5 inline h-3 w-3" /> {h.time_windows.join(", ")}
                               </span>
                             )}
                           </div>
@@ -476,7 +499,7 @@ export function MobileEdgeSimulator({ snapshot }: Props) {
                           </span>
                           {DETOUR_SUGGESTIONS[h.area] && (
                             <span className="font-medium text-primary">
-                              💡 Alternate Route: {DETOUR_SUGGESTIONS[h.area]}
+                              <Lightbulb className="mr-1 inline h-3 w-3" /> Alternate route: {DETOUR_SUGGESTIONS[h.area]}
                             </span>
                           )}
                         </div>

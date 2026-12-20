@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CircleDot, Network, RefreshCw, Terminal } from "lucide-react";
+import { fmtDhaka } from "@/lib/time";
 
 interface Props {
   items: NewsArticle[];
@@ -215,11 +217,13 @@ export function SiteMatrixAndLogs({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base">
-                📊 45-Portal Newspaper & Crawler Health Matrix ({activePortalsCount} /{" "}
-                {allPortalRows.length} Verified Reachable)
+                <span className="inline-flex items-center gap-2">
+                  <Network className="h-4 w-4 text-muted-foreground" />
+                  Publisher crawl health ({activePortalsCount} of {allPortalRows.length} with activity)
+                </span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                Protected with Chrome 131 headers, Referer rotation, and RSS syndication fallbacks (0 HTTP 403 blocks).
+                Status is derived from articles emitted today and crawler URL history (seen_urls). Click a row to open its articles in the stream.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -227,9 +231,9 @@ export function SiteMatrixAndLogs({
                 {(
                   [
                     ["all", `All (${allPortalRows.length})`],
-                    ["active", "Active Today"],
-                    ["en", "EN (15)"],
-                    ["bn", "BN (30)"],
+                    ["active", `Active today (${allPortalRows.filter((r) => r.count > 0 || r.seenToday > 0).length})`],
+                    ["en", `EN (${allPortalRows.filter((r) => r.lang === "EN").length})`],
+                    ["bn", `BN (${allPortalRows.filter((r) => r.lang === "BN").length})`],
                   ] as const
                 ).map(([key, lbl]) => (
                   <button
@@ -265,7 +269,6 @@ export function SiteMatrixAndLogs({
               const pubPct = r.count
                 ? Math.round((r.pubOk / r.count) * 100)
                 : 100;
-              const isStreaming = r.count > 0 || r.seenToday > 0;
               return (
                 <div
                   key={r.site_key || r.source}
@@ -277,9 +280,7 @@ export function SiteMatrixAndLogs({
                       {r.source}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <Badge variant={isStreaming ? "success" : "secondary"}>
-                        {isStreaming ? "200 OK • LIVE" : "200 OK • READY"}
-                      </Badge>
+                      <StatusBadge count={r.count} seenToday={r.seenToday} seenOld={r.seenOld} />
                       <Badge variant="outline">{r.lang}</Badge>
                     </div>
                   </div>
@@ -287,8 +288,8 @@ export function SiteMatrixAndLogs({
                     <span>Emitted: {r.count}</span>
                     <span>Seen: {r.seenToday + r.seenOld}</span>
                     <span>Avg: {avgW}w</span>
-                    <span>Body: {bodyPct}%</span>
-                    <span>Pub: {pubPct}%</span>
+                    <span>Body: {r.count ? `${bodyPct}%` : "—"}</span>
+                    <span>Pub: {r.count ? `${pubPct}%` : "—"}</span>
                   </div>
                 </div>
               );
@@ -303,7 +304,7 @@ export function SiteMatrixAndLogs({
                   <th className="p-2.5">Newspaper / Portal</th>
                   <th className="p-2.5">Key</th>
                   <th className="p-2.5">Lang</th>
-                  <th className="p-2.5">HTTP / WAF Status</th>
+                  <th className="p-2.5">Crawl status</th>
                   <th className="p-2.5 text-right">Emitted Today</th>
                   <th className="p-2.5 text-right">Avg Words</th>
                   <th className="p-2.5 text-right">Body OK %</th>
@@ -323,8 +324,7 @@ export function SiteMatrixAndLogs({
                   const pubPct = r.count
                     ? Math.round((r.pubOk / r.count) * 100)
                     : 100;
-                  const isStreaming = r.count > 0 || r.seenToday > 0;
-                  return (
+                      return (
                     <tr
                       key={r.site_key || r.source}
                       onClick={() => r.count > 0 && onSelectSource(r.source)}
@@ -340,9 +340,7 @@ export function SiteMatrixAndLogs({
                         <Badge variant="outline">{r.lang}</Badge>
                       </td>
                       <td className="p-2.5">
-                        <Badge variant={isStreaming ? "success" : "secondary"}>
-                          {isStreaming ? "🟢 200 OK • Streaming" : "🟢 200 OK • Ready"}
-                        </Badge>
+                        <StatusBadge count={r.count} seenToday={r.seenToday} seenOld={r.seenOld} />
                       </td>
                       <td className="p-2.5 text-right font-mono font-bold">
                         {r.count}
@@ -380,7 +378,7 @@ export function SiteMatrixAndLogs({
                         {r.seenOld}
                       </td>
                       <td className="p-2.5 text-right font-mono">
-                        {r.lastIngested.slice(11, 19) || "—"}
+                        {r.lastIngested ? fmtDhaka(r.lastIngested, debugData.date) : "—"}
                       </td>
                     </tr>
                   );
@@ -396,7 +394,13 @@ export function SiteMatrixAndLogs({
         <CardHeader className="pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-base">
-              🖥️ Live Scraper Log Console (`news_stream_{debugData.date}.log`)
+              <span className="inline-flex items-center gap-2">
+                <Terminal className="h-4 w-4 text-muted-foreground" />
+                Scraper log console
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground">
+                  news_stream_{debugData.date}.log
+                </code>
+              </span>
             </CardTitle>
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <Input
@@ -410,13 +414,13 @@ export function SiteMatrixAndLogs({
                 onChange={(e) => setLogLevel(e.target.value as any)}
                 className="h-9 flex-1 sm:flex-none rounded-md border border-input bg-card px-2.5 text-xs"
               >
-                <option value="all">All Log Lines</option>
-                <option value="err">⚠️ Warnings / Errors (!)</option>
-                <option value="info">ℹ️ Round Status (INFO)</option>
-                <option value="new">🟢 Emitted Articles (NEW)</option>
+                <option value="all">All log lines</option>
+                <option value="err">Warnings and errors</option>
+                <option value="info">Round status (INFO)</option>
+                <option value="new">Emitted articles (NEW)</option>
               </select>
               <Button variant="outline" size="sm" onClick={onRefreshDebug}>
-                ↻ Refresh
+                <RefreshCw className="h-3.5 w-3.5" /> Refresh
               </Button>
             </div>
           </div>
@@ -452,5 +456,34 @@ export function SiteMatrixAndLogs({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function StatusBadge({ count, seenToday, seenOld }: { count: number; seenToday: number; seenOld: number }) {
+  if (count > 0) {
+    return (
+      <Badge variant="success" className="whitespace-nowrap">
+        <CircleDot className="h-3 w-3" /> Streaming
+      </Badge>
+    );
+  }
+  if (seenToday > 0) {
+    return (
+      <Badge variant="default" className="whitespace-nowrap">
+        <CircleDot className="h-3 w-3" /> Crawled today
+      </Badge>
+    );
+  }
+  if (seenOld > 0) {
+    return (
+      <Badge variant="secondary" className="whitespace-nowrap">
+        <CircleDot className="h-3 w-3" /> Idle
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="warning">
+      <CircleDot className="h-3 w-3" /> No activity
+    </Badge>
   );
 }

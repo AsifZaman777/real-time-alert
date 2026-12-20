@@ -69,8 +69,14 @@ export function PublicAppPortal({
         setLoginError(data.error || "Sign in failed.");
         return;
       }
-      router.push("/");
-      router.refresh();
+      // Land on the console in a single navigation. On "/" a server refresh
+      // swaps the portal for the dashboard; elsewhere navigate there directly.
+      if (window.location.pathname === "/") {
+        router.refresh();
+      } else {
+        // Full navigation avoids a stale cached copy of the public portal.
+        window.location.assign("/");
+      }
     } catch {
       setLoginError("Network error while signing in.");
     } finally {
@@ -87,7 +93,7 @@ export function PublicAppPortal({
   };
 
   return (
-    <div className="min-h-screen bg-[#121312] text-[#ecebe6]">
+    <div className="min-h-screen bg-[#0d1117] text-[#e6edf3]">
       <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
         {/* Top Bar with Admin Login / Console Shortcut */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -95,13 +101,13 @@ export function PublicAppPortal({
             <img
               src="/icon.svg"
               alt="BigWarn Icon"
-              className="h-9 w-9 rounded-xl border border-[#2e312e] shadow"
+              className="h-9 w-9 rounded-xl border border-[#2a323d] shadow"
             />
             <div>
-              <div className="font-bold text-sm sm:text-base text-[#ecebe6] leading-tight">
+              <div className="font-bold text-sm sm:text-base text-[#e6edf3] leading-tight">
                 BigWarn Edge
               </div>
-              <div className="text-[11px] text-[#9a988f]">
+              <div className="text-[11px] text-[#8b95a5]">
                 Bangladesh Real-Time Road Disruption &amp; Safe Routing
               </div>
             </div>
@@ -113,7 +119,7 @@ export function PublicAppPortal({
                 <Link href="/">
                   <Button
                     size="sm"
-                    className="bg-[#4fc59a] hover:opacity-90 text-[#121312] font-bold gap-1.5"
+                    className="bg-[#4c8dff] hover:opacity-90 text-[#0d1117] font-bold gap-1.5"
                   >
                     <ShieldCheck className="h-3.5 w-3.5" />
                     <span>Open Admin Console ({adminId || "admin"})</span>
@@ -123,7 +129,7 @@ export function PublicAppPortal({
                   size="sm"
                   variant="outline"
                   onClick={handleLogout}
-                  className="border-[#2e312e] text-[#9a988f] hover:text-[#ecebe6] gap-1"
+                  className="border-[#2a323d] text-[#8b95a5] hover:text-[#e6edf3] gap-1"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sign Out</span>
@@ -134,9 +140,9 @@ export function PublicAppPortal({
                 size="sm"
                 variant="outline"
                 onClick={() => setShowAdminLogin((v) => !v)}
-                className="border-[#2e312e] bg-[#1c1e1c] text-[#ecebe6] hover:border-[#4fc59a] gap-1.5"
+                className="border-[#2a323d] bg-[#151b23] text-[#e6edf3] hover:border-[#4c8dff] gap-1.5"
               >
-                <Lock className="h-3.5 w-3.5 text-[#4fc59a]" />
+                <Lock className="h-3.5 w-3.5 text-[#4c8dff]" />
                 <span>Admin Sign In</span>
               </Button>
             )}
@@ -145,13 +151,13 @@ export function PublicAppPortal({
 
         {/* Collapsible Admin Login Form (Protected ID + Password) */}
         {showAdminLogin && !isAuthenticated && (
-          <Card className="border-[#4fc59a]/40 bg-[#181a18] shadow-xl">
+          <Card className="border-[#4c8dff]/40 bg-[#151b23] shadow-xl">
             <CardHeader className="pb-3">
               <CardTitle className="text-sm sm:text-base flex items-center gap-2">
-                <Lock className="h-4 w-4 text-[#4fc59a]" />
+                <Lock className="h-4 w-4 text-[#4c8dff]" />
                 <span>Admin Operations Console Login</span>
               </CardTitle>
-              <p className="text-xs text-[#9a988f]">
+              <p className="text-xs text-[#8b95a5]">
                 Sign in with your BigWarn Admin ID and Password to inspect the live news stream, Medallion Lakehouse (ELT), crowd telemetry table, and portal logs.
               </p>
             </CardHeader>
@@ -165,7 +171,7 @@ export function PublicAppPortal({
               )}
               <form onSubmit={handleLogin} className="grid gap-3 sm:grid-cols-3 items-end">
                 <div>
-                  <label className="block text-[11px] font-mono text-[#9a988f] mb-1">
+                  <label className="block text-[11px] font-mono text-[#8b95a5] mb-1">
                     Admin ID
                   </label>
                   <input
@@ -175,11 +181,11 @@ export function PublicAppPortal({
                     onChange={(e) => setLoginId(e.target.value)}
                     placeholder="admin"
                     autoComplete="username"
-                    className="w-full rounded-lg border border-[#2e312e] bg-[#121312] px-3 py-2 text-xs text-[#ecebe6] focus:border-[#4fc59a] focus:outline-none"
+                    className="w-full rounded-lg border border-[#2a323d] bg-[#0d1117] px-3 py-2 text-xs text-[#e6edf3] focus:border-[#4c8dff] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-mono text-[#9a988f] mb-1">
+                  <label className="block text-[11px] font-mono text-[#8b95a5] mb-1">
                     Password
                   </label>
                   <input
@@ -189,13 +195,13 @@ export function PublicAppPortal({
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="Enter admin password"
                     autoComplete="current-password"
-                    className="w-full rounded-lg border border-[#2e312e] bg-[#121312] px-3 py-2 text-xs text-[#ecebe6] focus:border-[#4fc59a] focus:outline-none"
+                    className="w-full rounded-lg border border-[#2a323d] bg-[#0d1117] px-3 py-2 text-xs text-[#e6edf3] focus:border-[#4c8dff] focus:outline-none"
                   />
                 </div>
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="bg-[#4fc59a] hover:opacity-90 text-[#121312] font-bold"
+                  className="bg-[#4c8dff] hover:opacity-90 text-[#0d1117] font-bold"
                 >
                   {submitting ? "Signing in..." : "Unlock Admin Console"}
                 </Button>
@@ -211,7 +217,7 @@ export function PublicAppPortal({
         <div className="grid gap-4 md:grid-cols-2">
           {/* Android Card */}
           <Card
-            className={`border-[#2e312e] bg-[#181a18] shadow-xl flex flex-col justify-between ${
+            className={`border-[#2a323d] bg-[#151b23] shadow-xl flex flex-col justify-between ${
               platform === "android" ? "ring-2 ring-emerald-500/60" : ""
             }`}
           >
@@ -233,7 +239,7 @@ export function PublicAppPortal({
                 <Smartphone className="h-5 w-5 text-emerald-400" />
                 <span>Download for Android (APK)</span>
               </CardTitle>
-              <p className="text-xs text-[#9a988f] leading-relaxed">
+              <p className="text-xs text-[#8b95a5] leading-relaxed">
                 Full native Android build with BLE, Wi-Fi &amp; 4G crowd sensing, Bangla/English UI, and live road navigation.
               </p>
             </CardHeader>
@@ -250,16 +256,16 @@ export function PublicAppPortal({
                 </Button>
               </a>
 
-              <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-3.5 text-xs space-y-1.5">
-                <div className="font-semibold text-[#ecebe6]">
+              <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-3.5 text-xs space-y-1.5">
+                <div className="font-semibold text-[#e6edf3]">
                   How to install on Samsung / Android
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-[#9a988f]">
-                  <li>Tap <b className="text-[#ecebe6]">Download Android APK</b> above.</li>
+                <ol className="list-decimal list-inside space-y-1 text-[#8b95a5]">
+                  <li>Tap <b className="text-[#e6edf3]">Download Android APK</b> above.</li>
                   <li>
-                    Open <code className="text-[#4fc59a]">bigwarn-edge.apk</code> from Downloads or My Files.
+                    Open <code className="text-[#4c8dff]">bigwarn-edge.apk</code> from Downloads or My Files.
                   </li>
-                  <li>Allow <b className="text-[#ecebe6]">Install unknown apps</b> if prompted, then tap Install.</li>
+                  <li>Allow <b className="text-[#e6edf3]">Install unknown apps</b> if prompted, then tap Install.</li>
                 </ol>
               </div>
             </CardContent>
@@ -267,7 +273,7 @@ export function PublicAppPortal({
 
           {/* Apple / iOS PWA Card */}
           <Card
-            className={`border-[#2e312e] bg-[#181a18] shadow-xl flex flex-col justify-between ${
+            className={`border-[#2a323d] bg-[#151b23] shadow-xl flex flex-col justify-between ${
               platform === "ios" ? "ring-2 ring-sky-500/60" : ""
             }`}
           >
@@ -289,7 +295,7 @@ export function PublicAppPortal({
                 <Compass className="h-5 w-5 text-sky-400" />
                 <span>Use on iPhone (Web App PWA)</span>
               </CardTitle>
-              <p className="text-xs text-[#9a988f] leading-relaxed">
+              <p className="text-xs text-[#8b95a5] leading-relaxed">
                 Apple does not install Android APK files directly from browsers. iPhone &amp; iPad users launch the dedicated BigWarn iOS Web App (PWA) and pin it to their Home Screen.
               </p>
             </CardHeader>
@@ -320,15 +326,15 @@ export function PublicAppPortal({
                 )}
               </div>
 
-              <div className="rounded-xl border border-[#2e312e] bg-[#121312] p-3.5 text-xs space-y-1.5">
-                <div className="font-semibold text-[#ecebe6] flex items-center gap-1.5">
+              <div className="rounded-xl border border-[#2a323d] bg-[#0d1117] p-3.5 text-xs space-y-1.5">
+                <div className="font-semibold text-[#e6edf3] flex items-center gap-1.5">
                   <Share className="h-3.5 w-3.5 text-sky-400" />
                   <span>Add to iPhone Home Screen (3 steps)</span>
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-[#9a988f]">
-                  <li>Tap <b className="text-[#ecebe6]">Open BigWarn iOS Web App</b> above in <b className="text-[#ecebe6]">Safari</b>.</li>
-                  <li>Tap Safari’s <b className="text-[#ecebe6]">Share (↑)</b> button at the bottom bar.</li>
-                  <li>Choose <b className="text-[#ecebe6]">Add to Home Screen</b> &rarr; Open like a native app!</li>
+                <ol className="list-decimal list-inside space-y-1 text-[#8b95a5]">
+                  <li>Tap <b className="text-[#e6edf3]">Open BigWarn iOS Web App</b> above in <b className="text-[#e6edf3]">Safari</b>.</li>
+                  <li>Tap Safari’s <b className="text-[#e6edf3]">Share (↑)</b> button at the bottom bar.</li>
+                  <li>Choose <b className="text-[#e6edf3]">Add to Home Screen</b> &rarr; Open like a native app!</li>
                 </ol>
               </div>
             </CardContent>
@@ -337,24 +343,24 @@ export function PublicAppPortal({
 
         {/* Consumer App Capabilities Summary */}
         <div className="grid gap-3 sm:grid-cols-3 text-xs">
-          <div className="rounded-xl border border-[#2e312e] bg-[#181a18] p-3.5 space-y-1">
+          <div className="rounded-xl border border-[#2a323d] bg-[#151b23] p-3.5 space-y-1">
             <MapPin className="h-4 w-4 text-sky-400" />
-            <h3 className="font-bold text-[#ecebe6]">Pin &amp; Unpin Any Route</h3>
-            <p className="text-[#9a988f] leading-relaxed">
+            <h3 className="font-bold text-[#e6edf3]">Pin &amp; Unpin Any Route</h3>
+            <p className="text-[#8b95a5] leading-relaxed">
               Tap Pin to inspect road blockades to your destination, and tap Unpin anytime to remove the pin and browse freely.
             </p>
           </div>
-          <div className="rounded-xl border border-[#2e312e] bg-[#181a18] p-3.5 space-y-1">
+          <div className="rounded-xl border border-[#2a323d] bg-[#151b23] p-3.5 space-y-1">
             <AlertTriangle className="h-4 w-4 text-red-400" />
-            <h3 className="font-bold text-[#ecebe6]">Live Hazard Heatmaps</h3>
-            <p className="text-[#9a988f] leading-relaxed">
+            <h3 className="font-bold text-[#e6edf3]">Live Hazard Heatmaps</h3>
+            <p className="text-[#8b95a5] leading-relaxed">
               Active 3-hour road disruption zones and crowd density alerts update automatically in real time.
             </p>
           </div>
-          <div className="rounded-xl border border-[#2e312e] bg-[#181a18] p-3.5 space-y-1">
+          <div className="rounded-xl border border-[#2a323d] bg-[#151b23] p-3.5 space-y-1">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <h3 className="font-bold text-[#ecebe6]">Multi-Source Verification</h3>
-            <p className="text-[#9a988f] leading-relaxed">
+            <h3 className="font-bold text-[#e6edf3]">Multi-Source Verification</h3>
+            <p className="text-[#8b95a5] leading-relaxed">
               Every road threat badge is scored across independent newspaper confirmations to filter out rumors.
             </p>
           </div>

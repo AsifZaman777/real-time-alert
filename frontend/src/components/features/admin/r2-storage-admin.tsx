@@ -6,6 +6,25 @@ import type {
   R2FolderSummary,
   R2OverviewPayload,
 } from "@/types/news";
+import {
+  AlertTriangle,
+  BarChart3,
+  Building2,
+  Calendar,
+  CircleCheck,
+  Cloud,
+  Download,
+  FileArchive,
+  FileText,
+  FolderOpen,
+  Globe2,
+  Languages,
+  MapPin,
+  RefreshCw,
+  Save,
+  Trash2,
+} from "lucide-react";
+import { eventMeta } from "@/components/admin/event-meta";
 
 const MAX_ZIP_BYTES = 750 * 1024 * 1024; // 750 MB safe container ZIP limit
 
@@ -25,7 +44,7 @@ function fmtShortDate(iso?: string | null): string {
 function quotaBarColor(pct: number): string {
   if (pct >= 88) return "bg-[#f87171]";
   if (pct >= 68) return "bg-[#facc15]";
-  return "bg-[#4fc59a]";
+  return "bg-[#4c8dff]";
 }
 
 export function R2StorageAdmin() {
@@ -388,11 +407,11 @@ export function R2StorageAdmin() {
     (overview?.total_objects ?? 0) > 0;
 
   return (
-    <div className="space-y-4 text-[#ecebe6]">
+    <div className="space-y-4 text-[#e6edf3]">
       {/* Error / Status Banners */}
       {errorMsg && (
         <div className="bg-[#381c1c] border border-[#f87171]/60 text-[#fca5a5] rounded-[10px] px-4 py-2.5 text-[13px] flex items-center justify-between gap-3">
-          <span>⚠️ {errorMsg}</span>
+          <span className="inline-flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />{errorMsg}</span>
           <button
             onClick={() => setErrorMsg(null)}
             className="text-xs bg-transparent border border-[#f87171]/40 px-2 py-0.5 rounded cursor-pointer text-[#fca5a5]"
@@ -403,11 +422,11 @@ export function R2StorageAdmin() {
       )}
 
       {statusBanner && (
-        <div className="bg-[#183028] border border-[#4fc59a]/60 text-[#86efac] rounded-[10px] px-4 py-2.5 text-[13px] flex items-center justify-between gap-3">
-          <span>✅ {statusBanner}</span>
+        <div className="bg-[#183028] border border-[#4c8dff]/60 text-[#86efac] rounded-[10px] px-4 py-2.5 text-[13px] flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5"><CircleCheck className="h-3.5 w-3.5 shrink-0" />{statusBanner}</span>
           <button
             onClick={() => setStatusBanner(null)}
-            className="text-xs bg-transparent border border-[#4fc59a]/40 px-2 py-0.5 rounded cursor-pointer text-[#86efac]"
+            className="text-xs bg-transparent border border-[#4c8dff]/40 px-2 py-0.5 rounded cursor-pointer text-[#86efac]"
           >
             OK
           </button>
@@ -415,21 +434,21 @@ export function R2StorageAdmin() {
       )}
 
       {/* Top Storage Quota & Controls Card */}
-      <section className="bg-[#1c1e1c] border border-[#2e312e] rounded-[10px] p-4 space-y-3.5">
+      <section className="bg-[#151b23] border border-[#2a323d] rounded-[10px] p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-bold text-[#ecebe6] m-0">
-                ☁️ Cloudflare R2 Storage &amp; Lifecycle Manager
+              <h2 className="text-[16px] font-bold text-[#e6edf3] m-0">
+                <span className="inline-flex items-center gap-1.5"><Cloud className="h-4 w-4 text-[#8b95a5] shrink-0" />Cloudflare R2 storage and lifecycle</span>
               </h2>
-              <span className="text-[11px] font-mono bg-[#262926] border border-[#2e312e] text-[#4fc59a] px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-mono bg-[#1f2630] border border-[#2a323d] text-[#4c8dff] px-2 py-0.5 rounded-full">
                 Bucket: {overview?.bucket || "bigwarn"}
               </span>
-              <span className="text-[11px] font-mono bg-[#262926] border border-[#2e312e] text-[#9a988f] px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-mono bg-[#1f2630] border border-[#2a323d] text-[#8b95a5] px-2 py-0.5 rounded-full">
                 Source: {overview?.backend_origin || "detecting…"}
               </span>
             </div>
-            <p className="text-[12.5px] text-[#9a988f] mt-1 mb-0">
+            <p className="text-[12.5px] text-[#8b95a5] mt-1 mb-0">
               Monitor your 10 GB free quota, analyze stored Gold/Silver/Bronze news data, download all folders preserving exact structure to your PC, then wipe R2 back to 0 bytes cleanly.
             </p>
           </div>
@@ -441,18 +460,18 @@ export function R2StorageAdmin() {
                 loadAnalytics();
               }}
               disabled={loadingOverview}
-              className="text-[12.5px] font-medium bg-[#262926] border border-[#2e312e] hover:border-[#4fc59a] text-[#ecebe6] rounded-[7px] px-3 py-1.5 cursor-pointer"
+              className="text-[12.5px] font-medium bg-[#1f2630] border border-[#2a323d] hover:border-[#4c8dff] text-[#e6edf3] rounded-[7px] px-3 py-1.5 cursor-pointer"
             >
-              {loadingOverview ? "Scanning R2…" : "↻ Refresh R2"}
+              <span className="inline-flex items-center gap-1.5"><RefreshCw className={`h-3.5 w-3.5 ${loadingOverview ? "animate-spin" : ""}`} />{loadingOverview ? "Scanning R2…" : "Refresh"}</span>
             </button>
 
             <button
               onClick={() => saveFilesDirectlyToPc(allFiles, "ALL R2 Folders")}
               disabled={syncingToPc || !allFiles.length}
-              className="text-[12.5px] font-semibold bg-[#4fc59a] text-[#121312] hover:opacity-90 disabled:opacity-45 rounded-[7px] px-3 py-1.5 border-0 cursor-pointer"
+              className="text-[12.5px] font-semibold bg-[#4c8dff] text-[#0d1117] hover:opacity-90 disabled:opacity-45 rounded-[7px] px-3 py-1.5 border-0 cursor-pointer"
               title="Pick a folder on your PC to save ALL R2 folders directly (supports 8+ GB with resume!)"
             >
-              💾 Save ALL Folders to PC ({fmtBytes(overview?.used_bytes || 0)})
+              <span className="inline-flex items-center gap-1.5"><Save className="h-3.5 w-3.5 shrink-0" />Save all folders ({fmtBytes(overview?.used_bytes || 0)})</span>
             </button>
 
             <button
@@ -460,41 +479,41 @@ export function R2StorageAdmin() {
                 handleZipDownload("", overview?.used_bytes || 0, "All R2 Folders")
               }
               disabled={!allFiles.length || syncingToPc}
-              className="text-[12.5px] font-medium bg-[#262926] border border-[#2e312e] hover:border-[#4fc59a] disabled:opacity-45 text-[#ecebe6] rounded-[7px] px-3 py-1.5 cursor-pointer"
+              className="text-[12.5px] font-medium bg-[#1f2630] border border-[#2a323d] hover:border-[#4c8dff] disabled:opacity-45 text-[#e6edf3] rounded-[7px] px-3 py-1.5 cursor-pointer"
               title="Download entire bucket as single .zip (supported up to 750 MB; use Save ALL to PC for multi-GB)"
             >
-              🗜️ Download All (.zip)
+              <span className="inline-flex items-center gap-1.5"><FileArchive className="h-3.5 w-3.5 shrink-0" />Download all (.zip)</span>
             </button>
           </div>
         </div>
 
         {/* Quota Progress Bar */}
-        <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3 space-y-2">
+        <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
             <div>
-              <span className="text-[#9a988f]">Free Tier Used: </span>
-              <b className="font-mono text-[14px] text-[#ecebe6]">
+              <span className="text-[#8b95a5]">Free Tier Used: </span>
+              <b className="font-mono text-[14px] text-[#e6edf3]">
                 {fmtBytes(overview?.used_bytes || 0)}
               </b>
-              <span className="text-[#9a988f] font-mono">
+              <span className="text-[#8b95a5] font-mono">
                 {" "}
                 / 10.00 GB ({(overview?.used_percent || 0).toFixed(2)}%)
               </span>
             </div>
             <div className="flex flex-wrap gap-3 font-mono text-[12px]">
-              <span className="text-[#4fc59a]">
+              <span className="text-[#4c8dff]">
                 Free Left: {fmtBytes(overview?.remaining_bytes ?? 10 * 1024 ** 3)}
               </span>
-              <span className="text-[#9a988f]">
-                Objects: <b className="text-[#ecebe6]">{overview?.total_objects || 0}</b>
+              <span className="text-[#8b95a5]">
+                Objects: <b className="text-[#e6edf3]">{overview?.total_objects || 0}</b>
               </span>
-              <span className="text-[#9a988f]">
-                Folders: <b className="text-[#ecebe6]">{overview?.folders?.length || 0}</b>
+              <span className="text-[#8b95a5]">
+                Folders: <b className="text-[#e6edf3]">{overview?.folders?.length || 0}</b>
               </span>
             </div>
           </div>
 
-          <div className="w-full h-3 bg-[#262926] rounded-full overflow-hidden border border-[#2e312e]">
+          <div className="w-full h-3 bg-[#1f2630] rounded-full overflow-hidden border border-[#2a323d]">
             <div
               className={`h-full transition-all duration-500 ${quotaBarColor(
                 overview?.used_percent || 0
@@ -511,9 +530,9 @@ export function R2StorageAdmin() {
               {(overview?.by_format || []).map((fmt) => (
                 <span
                   key={fmt.ext}
-                  className="bg-[#1c1e1c] border border-[#2e312e] px-2 py-0.5 rounded-[5px] font-mono text-[#9a988f]"
+                  className="bg-[#151b23] border border-[#2a323d] px-2 py-0.5 rounded-[5px] font-mono text-[#8b95a5]"
                 >
-                  <b className="text-[#ecebe6]">{fmt.ext}</b>: {fmt.count} files ({fmtBytes(fmt.bytes)})
+                  <b className="text-[#e6edf3]">{fmt.ext}</b>: {fmt.count} files ({fmtBytes(fmt.bytes)})
                 </span>
               ))}
             </div>
@@ -522,9 +541,9 @@ export function R2StorageAdmin() {
 
         {/* Live Multi-GB Download Progress Bar */}
         {syncProgress && (
-          <div className="bg-[#162721] border border-[#4fc59a]/50 rounded-[8px] p-3 space-y-1.5">
+          <div className="bg-[#162721] border border-[#4c8dff]/50 rounded-[8px] p-3 space-y-1.5">
             <div className="flex items-center justify-between text-[12.5px]">
-              <span className="font-semibold text-[#4fc59a]">
+              <span className="font-semibold text-[#4c8dff]">
                 {syncingToPc ? `Downloading ${syncProgress.label}…` : `Finished: ${syncProgress.label}`}
               </span>
               <div className="flex items-center gap-3 font-mono text-[12px]">
@@ -544,9 +563,9 @@ export function R2StorageAdmin() {
                 )}
               </div>
             </div>
-            <div className="w-full h-2 bg-[#121312] rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-[#0d1117] rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#4fc59a] transition-all duration-200"
+                className="h-full bg-[#4c8dff] transition-all duration-200"
                 style={{
                   width: `${
                     syncProgress.totalFiles
@@ -556,7 +575,7 @@ export function R2StorageAdmin() {
                 }}
               />
             </div>
-            <div className="font-mono text-[11px] text-[#9a988f] truncate">
+            <div className="font-mono text-[11px] text-[#8b95a5] truncate">
               {syncProgress.currentKey}
             </div>
           </div>
@@ -564,16 +583,16 @@ export function R2StorageAdmin() {
       </section>
 
       {/* FULL ANALYTICS DASHBOARD */}
-      <section className="bg-[#1c1e1c] border border-[#2e312e] rounded-[10px] p-4 space-y-4">
+      <section className="bg-[#151b23] border border-[#2a323d] rounded-[10px] p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-[15px] font-bold text-[#ecebe6] m-0">
-              📊 Full R2 Stored Data Analytics
+            <h3 className="text-[15px] font-bold text-[#e6edf3] m-0">
+              <span className="inline-flex items-center gap-1.5"><BarChart3 className="h-4 w-4 text-[#8b95a5] shrink-0" />Stored data analytics</span>
             </h3>
-            <p className="text-[12px] text-[#9a988f] m-0 mt-0.5">
+            <p className="text-[12px] text-[#8b95a5] m-0 mt-0.5">
               Aggregated across stored Gold clusters, Silver threats, Bronze articles, crawl state, and archives
               {analytics && (
-                <span className="font-mono text-[#ecebe6]">
+                <span className="font-mono text-[#e6edf3]">
                   {" "}
                   ({analytics.files_scanned}/{analytics.total_files} files scanned in{" "}
                   {analytics.scan_duration_ms}ms
@@ -586,74 +605,74 @@ export function R2StorageAdmin() {
           <button
             onClick={loadAnalytics}
             disabled={loadingAnalytics}
-            className="text-[12.5px] font-medium bg-[#262926] border border-[#2e312e] hover:border-[#4fc59a] text-[#ecebe6] rounded-[7px] px-3 py-1 cursor-pointer"
+            className="text-[12.5px] font-medium bg-[#1f2630] border border-[#2a323d] hover:border-[#4c8dff] text-[#e6edf3] rounded-[7px] px-3 py-1 cursor-pointer"
           >
-            {loadingAnalytics ? "Analyzing…" : "↻ Re-Analyze Data"}
+            <span className="inline-flex items-center gap-1.5"><RefreshCw className={`h-3.5 w-3.5 ${loadingAnalytics ? "animate-spin" : ""}`} />{loadingAnalytics ? "Analyzing…" : "Re-analyze"}</span>
           </button>
         </div>
 
         {loadingAnalytics && !analytics ? (
-          <div className="py-8 text-center text-[13px] text-[#9a988f]">
+          <div className="py-8 text-center text-[13px] text-[#8b95a5]">
             Streaming R2 JSON/JSONL partitions for content analytics…
           </div>
         ) : analytics ? (
           <>
             {/* KPI Stat Tiles */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">🥇 Gold Clusters</div>
-                <div className="font-mono text-[18px] font-bold text-[#4fc59a]">
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]">Gold clusters</div>
+                <div className="font-mono text-[18px] font-bold text-[#4c8dff]">
                   {analytics.summary.gold_clusters.toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">
+                <div className="text-[10.5px] text-[#8b95a5]">
                   {analytics.summary.gold_confirmed_multi_source} multi-source
                 </div>
               </div>
 
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">🥈 Silver Threats</div>
-                <div className="font-mono text-[18px] font-bold text-[#ecebe6]">
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]">Silver disruption records</div>
+                <div className="font-mono text-[18px] font-bold text-[#e6edf3]">
                   {analytics.summary.silver_disruptions.toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">
+                <div className="text-[10.5px] text-[#8b95a5]">
                   {analytics.summary.distinct_areas} OSM areas
                 </div>
               </div>
 
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">🥉 Bronze / Raw</div>
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]">Bronze / raw articles</div>
                 <div className="font-mono text-[18px] font-bold text-[#facc15]">
                   {(analytics.summary.bronze_articles || analytics.summary.raw_articles).toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">
+                <div className="text-[10.5px] text-[#8b95a5]">
                   {analytics.summary.total_words.toLocaleString()} words scanned
                 </div>
               </div>
 
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">🌐 Crawled URLs</div>
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]"><span className="inline-flex items-center gap-1.5"><Globe2 className="h-3 w-3 shrink-0" />Crawled URLs</span></div>
                 <div className="font-mono text-[18px] font-bold text-[#60a5fa]">
                   {analytics.summary.seen_urls_total.toLocaleString()}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">
+                <div className="text-[10.5px] text-[#8b95a5]">
                   {analytics.summary.distinct_sources} active sources
                 </div>
               </div>
 
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">📝 TXT Archives</div>
-                <div className="font-mono text-[18px] font-bold text-[#ecebe6]">
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]"><span className="inline-flex items-center gap-1.5"><FileText className="h-3 w-3 shrink-0" />TXT archives</span></div>
+                <div className="font-mono text-[18px] font-bold text-[#e6edf3]">
                   {analytics.summary.archive_txt_count}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">Gold+Silver+Bronze logs</div>
+                <div className="text-[10.5px] text-[#8b95a5]">Gold+Silver+Bronze logs</div>
               </div>
 
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-2.5">
-                <div className="text-[11px] text-[#9a988f]">🗣️ EN vs BN</div>
-                <div className="font-mono text-[14px] font-bold text-[#ecebe6] mt-0.5">
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-2.5">
+                <div className="text-[11px] text-[#8b95a5]"><span className="inline-flex items-center gap-1.5"><Languages className="h-3 w-3 shrink-0" />English vs Bangla</span></div>
+                <div className="font-mono text-[14px] font-bold text-[#e6edf3] mt-0.5">
                   {analytics.by_language.map((l) => `${l.lang.toUpperCase()}:${l.count}`).join(" · ") || "—"}
                 </div>
-                <div className="text-[10.5px] text-[#9a988f]">
+                <div className="text-[10.5px] text-[#8b95a5]">
                   Veracity H:{analytics.veracity_tiers.HIGH || 0} M:{analytics.veracity_tiers.MEDIUM || 0} L:{analytics.veracity_tiers.LOW || 0}
                 </div>
               </div>
@@ -662,18 +681,18 @@ export function R2StorageAdmin() {
             {/* Horizontal Bar Distributions: Events, Areas, Sources */}
             <div className="grid gap-3 md:grid-cols-3">
               {/* Top Events */}
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3">
-                <div className="text-[12.5px] font-bold mb-2">⚠️ Disruption Event Types</div>
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-3">
+                <div className="text-[12.5px] font-bold mb-2"><span className="inline-flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5 text-[#8b95a5] shrink-0" />Disruption event types</span></div>
                 <div className="space-y-1.5">
                   {analytics.by_event_type.slice(0, 8).map((ev) => {
                     const max = analytics.by_event_type[0]?.count || 1;
                     return (
                       <div key={ev.event_type} className="text-[11.5px]">
                         <div className="flex justify-between font-mono mb-0.5">
-                          <span>{ev.event_type}</span>
-                          <span className="text-[#f87171]">{ev.count}</span>
+                          <span className="font-sans">{eventMeta(ev.event_type).label}</span>
+                          <span className="text-[#e6edf3]">{ev.count}</span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#262926] rounded">
+                        <div className="w-full h-1.5 bg-[#1f2630] rounded">
                           <div
                             className="h-full bg-[#f87171] rounded"
                             style={{ width: `${Math.round((ev.count / max) * 100)}%` }}
@@ -683,14 +702,14 @@ export function R2StorageAdmin() {
                     );
                   })}
                   {analytics.by_event_type.length === 0 && (
-                    <div className="text-[11.5px] text-[#9a988f]">No event data yet.</div>
+                    <div className="text-[11.5px] text-[#8b95a5]">No event data yet.</div>
                   )}
                 </div>
               </div>
 
               {/* Top Areas */}
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3">
-                <div className="text-[12.5px] font-bold mb-2">📍 Top Hotspot Areas</div>
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-3">
+                <div className="text-[12.5px] font-bold mb-2"><span className="inline-flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-[#8b95a5] shrink-0" />Top hotspot areas</span></div>
                 <div className="space-y-1.5">
                   {analytics.by_area.slice(0, 8).map((ar) => {
                     const max = analytics.by_area[0]?.count || 1;
@@ -700,7 +719,7 @@ export function R2StorageAdmin() {
                           <span>{ar.area}</span>
                           <span className="text-[#facc15]">{ar.count}</span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#262926] rounded">
+                        <div className="w-full h-1.5 bg-[#1f2630] rounded">
                           <div
                             className="h-full bg-[#facc15] rounded"
                             style={{ width: `${Math.round((ar.count / max) * 100)}%` }}
@@ -710,14 +729,14 @@ export function R2StorageAdmin() {
                     );
                   })}
                   {analytics.by_area.length === 0 && (
-                    <div className="text-[11.5px] text-[#9a988f]">No area data yet.</div>
+                    <div className="text-[11.5px] text-[#8b95a5]">No area data yet.</div>
                   )}
                 </div>
               </div>
 
               {/* Top Sources */}
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3">
-                <div className="text-[12.5px] font-bold mb-2">📰 Top Reporting Portals</div>
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-3">
+                <div className="text-[12.5px] font-bold mb-2"><span className="inline-flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-[#8b95a5] shrink-0" />Top reporting publishers</span></div>
                 <div className="space-y-1.5">
                   {analytics.by_source.slice(0, 8).map((sr) => {
                     const max = analytics.by_source[0]?.count || 1;
@@ -725,11 +744,11 @@ export function R2StorageAdmin() {
                       <div key={sr.source} className="text-[11.5px]">
                         <div className="flex justify-between font-mono mb-0.5 gap-2">
                           <span className="truncate">{sr.source}</span>
-                          <span className="text-[#4fc59a] shrink-0">{sr.count}</span>
+                          <span className="text-[#4c8dff] shrink-0">{sr.count}</span>
                         </div>
-                        <div className="w-full h-1.5 bg-[#262926] rounded">
+                        <div className="w-full h-1.5 bg-[#1f2630] rounded">
                           <div
-                            className="h-full bg-[#4fc59a] rounded"
+                            className="h-full bg-[#4c8dff] rounded"
                             style={{ width: `${Math.round((sr.count / max) * 100)}%` }}
                           />
                         </div>
@@ -737,7 +756,7 @@ export function R2StorageAdmin() {
                     );
                   })}
                   {analytics.by_source.length === 0 && (
-                    <div className="text-[11.5px] text-[#9a988f]">No source data yet.</div>
+                    <div className="text-[11.5px] text-[#8b95a5]">No source data yet.</div>
                   )}
                 </div>
               </div>
@@ -745,13 +764,13 @@ export function R2StorageAdmin() {
 
             {/* Daily Storage & Ingestion Table */}
             {(overview?.by_date?.length || 0) > 0 && (
-              <div className="bg-[#121312] border border-[#2e312e] rounded-[8px] p-3 overflow-x-auto">
+              <div className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] p-3 overflow-x-auto">
                 <div className="text-[12.5px] font-bold mb-2">
-                  📅 Storage Footprint by Date Partition
+                  <span className="inline-flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 text-[#8b95a5] shrink-0" />Storage footprint by date partition</span>
                 </div>
                 <table className="w-full text-left border-collapse text-[12px]">
                   <thead>
-                    <tr className="border-b border-[#2e312e] text-[#9a988f] font-mono">
+                    <tr className="border-b border-[#2a323d] text-[#8b95a5] font-mono">
                       <th className="py-1.5 pr-3">Date</th>
                       <th className="py-1.5 px-2">Files</th>
                       <th className="py-1.5 px-2">Raw/Logs</th>
@@ -766,14 +785,14 @@ export function R2StorageAdmin() {
                     {(overview?.by_date || []).map((row) => (
                       <tr
                         key={row.date}
-                        className="border-b border-[#2e312e]/50 hover:bg-[#1c1e1c]"
+                        className="border-b border-[#2a323d]/50 hover:bg-[#151b23]"
                       >
-                        <td className="py-1.5 pr-3 font-mono text-[#4fc59a]">{row.date}</td>
+                        <td className="py-1.5 pr-3 font-mono text-[#4c8dff]">{row.date}</td>
                         <td className="py-1.5 px-2 font-mono">{row.files}</td>
-                        <td className="py-1.5 px-2 font-mono text-[#9a988f]">{fmtBytes(row.raw_bytes)}</td>
+                        <td className="py-1.5 px-2 font-mono text-[#8b95a5]">{fmtBytes(row.raw_bytes)}</td>
                         <td className="py-1.5 px-2 font-mono text-[#facc15]">{fmtBytes(row.bronze_bytes)}</td>
-                        <td className="py-1.5 px-2 font-mono text-[#ecebe6]">{fmtBytes(row.silver_bytes)}</td>
-                        <td className="py-1.5 px-2 font-mono text-[#4fc59a]">{fmtBytes(row.gold_bytes)}</td>
+                        <td className="py-1.5 px-2 font-mono text-[#e6edf3]">{fmtBytes(row.silver_bytes)}</td>
+                        <td className="py-1.5 px-2 font-mono text-[#4c8dff]">{fmtBytes(row.gold_bytes)}</td>
                         <td className="py-1.5 px-2 font-mono text-[#60a5fa]">{fmtBytes(row.archive_bytes)}</td>
                         <td className="py-1.5 pl-2 text-right font-mono font-bold">
                           {fmtBytes(row.total_bytes)}
@@ -789,13 +808,13 @@ export function R2StorageAdmin() {
       </section>
 
       {/* FOLDER-WISE EXPLORER & DOWNLOADS */}
-      <section className="bg-[#1c1e1c] border border-[#2e312e] rounded-[10px] p-4 space-y-3">
+      <section className="bg-[#151b23] border border-[#2a323d] rounded-[10px] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-[15px] font-bold text-[#ecebe6] m-0">
-              📁 Folder-Wise Storage Explorer ({overview?.folders?.length || 0} Top Folders)
+            <h3 className="text-[15px] font-bold text-[#e6edf3] m-0">
+              <span className="inline-flex items-center gap-1.5"><FolderOpen className="h-4 w-4 text-[#8b95a5] shrink-0" />Folder storage explorer ({overview?.folders?.length || 0} top-level folders)</span>
             </h3>
-            <p className="text-[12px] text-[#9a988f] m-0 mt-0.5">
+            <p className="text-[12px] text-[#8b95a5] m-0 mt-0.5">
               Expand any folder to inspect subfolders (`date=...`), download preserved `.zip` batches, or delete specific heavy folders (like `retention_archives`).
             </p>
           </div>
@@ -804,7 +823,7 @@ export function R2StorageAdmin() {
             value={fileQuery}
             onChange={(e) => setFileQuery(e.target.value)}
             placeholder="Filter file keys inside folders…"
-            className="text-[12.5px] text-[#ecebe6] bg-[#121312] border border-[#2e312e] rounded-[7px] px-2.5 py-1 min-w-[220px] focus:outline-none focus:border-[#4fc59a]"
+            className="text-[12.5px] text-[#e6edf3] bg-[#0d1117] border border-[#2a323d] rounded-[7px] px-2.5 py-1 min-w-[220px] focus:outline-none focus:border-[#4c8dff]"
           />
         </div>
 
@@ -821,27 +840,27 @@ export function R2StorageAdmin() {
             return (
               <div
                 key={f.folder}
-                className="bg-[#121312] border border-[#2e312e] rounded-[8px] overflow-hidden"
+                className="bg-[#0d1117] border border-[#2a323d] rounded-[8px] overflow-hidden"
               >
                 {/* Folder Header */}
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                   <button
                     onClick={() => toggleFolder(f.folder)}
-                    className="flex items-center gap-2 text-left bg-transparent border-0 text-[#ecebe6] cursor-pointer p-0"
+                    className="flex items-center gap-2 text-left bg-transparent border-0 text-[#e6edf3] cursor-pointer p-0"
                   >
-                    <span className="font-mono text-[12px] text-[#9a988f]">
+                    <span className="font-mono text-[12px] text-[#8b95a5]">
                       {isOpen ? "▼" : "▶"}
                     </span>
-                    <span className="font-mono font-bold text-[13.5px] text-[#4fc59a]">
+                    <span className="font-mono font-bold text-[13.5px] text-[#4c8dff]">
                       {f.prefix || "(root)"}
                     </span>
-                    <span className="text-[11.5px] font-mono bg-[#1c1e1c] border border-[#2e312e] px-2 py-0.5 rounded">
+                    <span className="text-[11.5px] font-mono bg-[#151b23] border border-[#2a323d] px-2 py-0.5 rounded">
                       {f.file_count} files
                     </span>
-                    <span className="text-[11.5px] font-mono font-semibold text-[#ecebe6]">
+                    <span className="text-[11.5px] font-mono font-semibold text-[#e6edf3]">
                       {fmtBytes(f.total_bytes)}
                     </span>
-                    <span className="text-[11px] font-mono text-[#9a988f]">
+                    <span className="text-[11px] font-mono text-[#8b95a5]">
                       ({f.pct_of_used}% of bucket)
                     </span>
                   </button>
@@ -852,9 +871,9 @@ export function R2StorageAdmin() {
                         saveFilesDirectlyToPc(f.files, `Folder ${f.folder}`)
                       }
                       disabled={syncingToPc}
-                      className="text-[11.5px] bg-[#1c1e1c] border border-[#2e312e] hover:border-[#4fc59a] text-[#ecebe6] px-2.5 py-1 rounded cursor-pointer"
+                      className="text-[11.5px] bg-[#151b23] border border-[#2a323d] hover:border-[#4c8dff] text-[#e6edf3] px-2.5 py-1 rounded cursor-pointer"
                     >
-                      💾 Save Folder
+                      <span className="inline-flex items-center gap-1.5"><Save className="h-3.5 w-3.5 shrink-0" />Save folder</span>
                     </button>
 
                     <button
@@ -862,14 +881,14 @@ export function R2StorageAdmin() {
                         handleZipDownload(f.prefix, f.total_bytes, f.folder)
                       }
                       disabled={f.total_bytes > MAX_ZIP_BYTES || syncingToPc}
-                      className="text-[11.5px] bg-[#1c1e1c] border border-[#2e312e] hover:border-[#4fc59a] disabled:opacity-40 text-[#ecebe6] px-2.5 py-1 rounded cursor-pointer"
+                      className="text-[11.5px] bg-[#151b23] border border-[#2a323d] hover:border-[#4c8dff] disabled:opacity-40 text-[#e6edf3] px-2.5 py-1 rounded cursor-pointer"
                       title={
                         f.total_bytes > MAX_ZIP_BYTES
                           ? `Folder > ${fmtBytes(MAX_ZIP_BYTES)} — open folder to ZIP by date or click Save Folder`
                           : `Download ${f.folder} as folder-preserved .zip`
                       }
                     >
-                      🗜️ .zip
+                      <span className="inline-flex items-center gap-1.5"><FileArchive className="h-3.5 w-3.5 shrink-0" />.zip</span>
                     </button>
 
                     {folderDeleteConfirm === f.prefix ? (
@@ -877,13 +896,13 @@ export function R2StorageAdmin() {
                         <button
                           onClick={() => executePurge(f.prefix, false)}
                           disabled={purgingTarget !== null}
-                          className="text-[11.5px] font-semibold bg-[#f87171] text-[#121312] border-0 px-2.5 py-1 rounded cursor-pointer"
+                          className="text-[11.5px] font-semibold bg-[#f87171] text-[#0d1117] border-0 px-2.5 py-1 rounded cursor-pointer"
                         >
                           {purgingTarget === f.prefix ? "Deleting…" : "Confirm Delete"}
                         </button>
                         <button
                           onClick={() => setFolderDeleteConfirm(null)}
-                          className="text-[11.5px] bg-[#262926] text-[#9a988f] border border-[#2e312e] px-2 py-1 rounded cursor-pointer"
+                          className="text-[11.5px] bg-[#1f2630] text-[#8b95a5] border border-[#2a323d] px-2 py-1 rounded cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -893,7 +912,7 @@ export function R2StorageAdmin() {
                         onClick={() => setFolderDeleteConfirm(f.prefix)}
                         className="text-[11.5px] bg-[#2b1717] border border-[#f87171]/40 hover:border-[#f87171] text-[#fca5a5] px-2.5 py-1 rounded cursor-pointer"
                       >
-                        🗑️ Delete Folder
+                        <span className="inline-flex items-center gap-1.5"><Trash2 className="h-3.5 w-3.5 shrink-0" />Delete folder</span>
                       </button>
                     )}
                   </div>
@@ -901,20 +920,20 @@ export function R2StorageAdmin() {
 
                 {/* Expanded Subfolders + File List */}
                 {isOpen && (
-                  <div className="border-t border-[#2e312e] px-3 py-2.5 space-y-2.5 bg-[#151715]">
+                  <div className="border-t border-[#2a323d] px-3 py-2.5 space-y-2.5 bg-[#151715]">
                     {fSubs.length > 0 && (
                       <div>
-                        <div className="text-[11.5px] font-semibold text-[#9a988f] mb-1.5">
+                        <div className="text-[11.5px] font-semibold text-[#8b95a5] mb-1.5">
                           Subfolders inside `{f.folder}/` (folder-preserved .zip per partition):
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {fSubs.map((sf) => (
                             <div
                               key={sf.prefix}
-                              className="inline-flex items-center gap-1.5 bg-[#1c1e1c] border border-[#2e312e] rounded px-2 py-1 text-[11.5px] font-mono"
+                              className="inline-flex items-center gap-1.5 bg-[#151b23] border border-[#2a323d] rounded px-2 py-1 text-[11.5px] font-mono"
                             >
-                              <span className="text-[#ecebe6]">{sf.name}</span>
-                              <span className="text-[#9a988f]">
+                              <span className="text-[#e6edf3]">{sf.name}</span>
+                              <span className="text-[#8b95a5]">
                                 ({sf.file_count} • {fmtBytes(sf.total_bytes)})
                               </span>
                               {sf.total_bytes <= MAX_ZIP_BYTES && (
@@ -922,7 +941,7 @@ export function R2StorageAdmin() {
                                   onClick={() =>
                                     handleZipDownload(sf.prefix, sf.total_bytes, sf.prefix)
                                   }
-                                  className="text-[#4fc59a] bg-transparent border-0 p-0 cursor-pointer hover:underline"
+                                  className="text-[#4c8dff] bg-transparent border-0 p-0 cursor-pointer hover:underline"
                                   title={`Download ${sf.prefix} as .zip`}
                                 >
                                   .zip
@@ -934,10 +953,10 @@ export function R2StorageAdmin() {
                       </div>
                     )}
 
-                    <div className="max-h-[260px] overflow-auto border border-[#2e312e] rounded">
+                    <div className="max-h-[260px] overflow-auto border border-[#2a323d] rounded">
                       <table className="w-full text-left border-collapse text-[11.5px]">
-                        <thead className="sticky top-0 bg-[#1c1e1c] text-[#9a988f] font-mono">
-                          <tr className="border-b border-[#2e312e]">
+                        <thead className="sticky top-0 bg-[#151b23] text-[#8b95a5] font-mono">
+                          <tr className="border-b border-[#2a323d]">
                             <th className="py-1.5 px-2">Object Key</th>
                             <th className="py-1.5 px-2">Size</th>
                             <th className="py-1.5 px-2">Modified</th>
@@ -948,24 +967,24 @@ export function R2StorageAdmin() {
                           {matchingFiles.slice(0, 150).map((it) => (
                             <tr
                               key={it.key}
-                              className="border-b border-[#2e312e]/40 hover:bg-[#1c1e1c]"
+                              className="border-b border-[#2a323d]/40 hover:bg-[#151b23]"
                             >
-                              <td className="py-1 px-2 font-mono break-all text-[#ecebe6]">
+                              <td className="py-1 px-2 font-mono break-all text-[#e6edf3]">
                                 {it.key}
                               </td>
-                              <td className="py-1 px-2 font-mono whitespace-nowrap text-[#9a988f]">
+                              <td className="py-1 px-2 font-mono whitespace-nowrap text-[#8b95a5]">
                                 {fmtBytes(it.size)}
                               </td>
-                              <td className="py-1 px-2 font-mono whitespace-nowrap text-[#9a988f]">
+                              <td className="py-1 px-2 font-mono whitespace-nowrap text-[#8b95a5]">
                                 {fmtShortDate(it.last_modified)}
                               </td>
                               <td className="py-1 px-2 text-right whitespace-nowrap">
                                 <a
                                   href={downloadFileUrl(it.key)}
                                   download={it.name}
-                                  className="text-[#4fc59a] font-mono no-underline hover:underline"
+                                  className="text-[#4c8dff] font-mono no-underline hover:underline"
                                 >
-                                  ⬇ {it.ext}
+                                  <Download className="mr-0.5 inline h-3 w-3" />{it.ext}
                                 </a>
                               </td>
                             </tr>
@@ -973,7 +992,7 @@ export function R2StorageAdmin() {
                         </tbody>
                       </table>
                       {matchingFiles.length > 150 && (
-                        <div className="px-2 py-1 text-[11px] text-[#9a988f] bg-[#1c1e1c] font-mono">
+                        <div className="px-2 py-1 text-[11px] text-[#8b95a5] bg-[#151b23] font-mono">
                           Showing first 150 of {matchingFiles.length} matching objects (use search filter or Save Folder for all).
                         </div>
                       )}
@@ -991,21 +1010,21 @@ export function R2StorageAdmin() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-[15px] font-bold text-[#fca5a5] m-0">
-              🗑️ Wipe Cloudflare R2 &amp; Reset Usage Back to 0 GB
+              <span className="inline-flex items-center gap-1.5"><Trash2 className="h-4 w-4 shrink-0" />Purge Cloudflare R2 bucket (reset usage to 0 B)</span>
             </h3>
             <p className="text-[12px] text-[#d6a3a3] m-0 mt-0.5">
               After downloading your backup locally, purge all objects in bucket{" "}
-              <code className="font-mono text-[#ecebe6]">{overview?.bucket || "bigwarn"}</code> so
+              <code className="font-mono text-[#e6edf3]">{overview?.bucket || "bigwarn"}</code> so
               the 10 GB free quota resets back to 0 B for the next collection cycle.
             </p>
           </div>
           {backupVerifiedInfo ? (
-            <span className="text-[11.5px] font-mono bg-[#183028] border border-[#4fc59a]/60 text-[#4fc59a] px-2.5 py-1 rounded-full">
-              ✅ Local backup verified in session
+            <span className="text-[11.5px] font-mono bg-[#183028] border border-[#4c8dff]/60 text-[#4c8dff] px-2.5 py-1 rounded-full">
+              <span className="inline-flex items-center gap-1.5"><CircleCheck className="h-3 w-3 shrink-0" />Local backup downloaded this session</span>
             </span>
           ) : (
             <span className="text-[11.5px] font-mono bg-[#382714] border border-[#facc15]/50 text-[#facc15] px-2.5 py-1 rounded-full">
-              ⚠️ Download backup first (or confirm below)
+              <span className="inline-flex items-center gap-1.5"><AlertTriangle className="h-3 w-3 shrink-0" />Download a backup first (or confirm below)</span>
             </span>
           )}
         </div>
@@ -1013,12 +1032,12 @@ export function R2StorageAdmin() {
         <div className="grid gap-3 md:grid-cols-2 text-[12.5px]">
           <div className="space-y-2">
             {!backupVerifiedInfo && (
-              <label className="flex items-start gap-2 cursor-pointer text-[#ecebe6]">
+              <label className="flex items-start gap-2 cursor-pointer text-[#e6edf3]">
                 <input
                   type="checkbox"
                   checked={confirmBackupOverride}
                   onChange={(e) => setConfirmBackupOverride(e.target.checked)}
-                  className="mt-1 accent-[#4fc59a]"
+                  className="mt-1 accent-[#4c8dff]"
                 />
                 <span>
                   I confirm I already downloaded my Cloudflare R2 data to my local PC.
@@ -1026,12 +1045,12 @@ export function R2StorageAdmin() {
               </label>
             )}
 
-            <label className="flex items-start gap-2 cursor-pointer text-[#ecebe6]">
+            <label className="flex items-start gap-2 cursor-pointer text-[#e6edf3]">
               <input
                 type="checkbox"
                 checked={clearLocalToo}
                 onChange={(e) => setClearLocalToo(e.target.checked)}
-                className="mt-1 accent-[#4fc59a]"
+                className="mt-1 accent-[#4c8dff]"
               />
               <span>
                 Also clear active server cache &amp; <code className="font-mono">seen_urls</code>{" "}
@@ -1048,7 +1067,7 @@ export function R2StorageAdmin() {
                 value={adminKey}
                 onChange={(e) => setAdminKey(e.target.value)}
                 placeholder="Admin Secret Key (BIGWARN_ADMIN_SECRET)"
-                className="w-full text-[12.5px] font-mono text-[#ecebe6] bg-[#121312] border border-[#f87171]/40 rounded-[7px] px-2.5 py-1.5 focus:outline-none focus:border-[#f87171]"
+                className="w-full text-[12.5px] font-mono text-[#e6edf3] bg-[#0d1117] border border-[#f87171]/40 rounded-[7px] px-2.5 py-1.5 focus:outline-none focus:border-[#f87171]"
               />
             )}
 
@@ -1058,7 +1077,7 @@ export function R2StorageAdmin() {
                 value={resetPhrase}
                 onChange={(e) => setResetPhrase(e.target.value)}
                 placeholder='Type "RESET 0 GB" to unlock purge'
-                className="flex-1 min-w-[180px] text-[12.5px] font-mono text-[#ecebe6] bg-[#121312] border border-[#f87171]/40 rounded-[7px] px-2.5 py-1.5 focus:outline-none focus:border-[#f87171]"
+                className="flex-1 min-w-[180px] text-[12.5px] font-mono text-[#e6edf3] bg-[#0d1117] border border-[#f87171]/40 rounded-[7px] px-2.5 py-1.5 focus:outline-none focus:border-[#f87171]"
               />
 
               <button
@@ -1068,7 +1087,7 @@ export function R2StorageAdmin() {
               >
                 {purgingTarget === "__ALL__"
                   ? "Purging R2…"
-                  : `🗑️ Delete ALL (${overview?.total_objects || 0} objects -> 0 B)`}
+                  : `Delete all ${overview?.total_objects || 0} objects`}
               </button>
             </div>
           </div>

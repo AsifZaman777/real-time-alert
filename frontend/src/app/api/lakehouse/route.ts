@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildLakehouseSnapshot, todayDhaka } from "@/lib/server-stream";
-import { fetchFromRemoteBackend } from "@/lib/proxy-backend";
+import {
+  fetchFromRemoteBackend,
+  NO_STORE_HEADERS,
+  remoteIsOnlySource,
+} from "@/lib/proxy-backend";
 import {
   getAdminSessionFromRequest,
   unauthorizedAdminResponse,
@@ -26,6 +30,13 @@ export async function GET(req: NextRequest) {
     fetchFromRemoteBackend("/api/v1/archive/status"),
   ]);
 
+  if (!remoteDay && remoteIsOnlySource()) {
+    return NextResponse.json(
+      { error: "feed_backend_unreachable" },
+      { status: 502, headers: NO_STORE_HEADERS }
+    );
+  }
+
   const basePayload = remoteDay || buildLakehouseSnapshot(date === "latest" || date === "48h" ? todayDhaka() : date);
   const fullWindow = remoteDay && date === "latest" ? remoteDay : remoteLatest;
 
@@ -36,5 +47,5 @@ export async function GET(req: NextRequest) {
     rolling_48h_layers: fullWindow?.layers || basePayload.layers,
     rolling_48h_gold_alerts: fullWindow?.gold_alerts || basePayload.gold_alerts,
     archive_status: archiveStatus || undefined,
-  });
+  }, { headers: NO_STORE_HEADERS });
 }

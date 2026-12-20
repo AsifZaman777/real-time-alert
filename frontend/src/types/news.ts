@@ -40,6 +40,8 @@ export interface NewsArticle {
   locations?: string[];
   time_windows?: string[];
   _seq?: number;
+  /** Client-only: epoch ms when this article arrived via live polling. */
+  _received_at?: number;
 }
 
 export interface ConfiguredSource {
