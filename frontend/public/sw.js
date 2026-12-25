@@ -1,5 +1,5 @@
 // BigWarn Edge PWA Service Worker — Offline & Weak-Connection Area Alert Cache
-const CACHE_NAME = "bigwarn-edge-cache-v2";
+const CACHE_NAME = "bigwarn-edge-cache-v3";
 const STATIC_ASSETS = ["/", "/manifest.json"];
 
 self.addEventListener("install", (event) => {

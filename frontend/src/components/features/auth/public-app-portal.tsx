@@ -107,6 +107,9 @@ export function PublicAppPortal({
               <div className="font-bold text-sm sm:text-base text-[#e6edf3] leading-tight">
                 BigWarn Edge
               </div>
+              <div lang="bn" className="text-xs font-semibold text-[#e6edf3]">
+                আগে জানুন, সতর্ক থাকুন
+              </div>
               <div className="text-[11px] text-[#8b95a5]">
                 Bangladesh Real-Time Road Disruption &amp; Safe Routing
               </div>

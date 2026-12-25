@@ -55,6 +55,12 @@ Welcome to the central documentation vault for the **BigWarn Real-Time Banglades
 
 ---
 
+### 🗄️ Database (`docs_vault/database/`)
+- **[README.md](./database/README.md)**
+  - Data schema diagram, file locations, relations and storage status (in Bangla)
+
+---
+
 ### 4. 📊 Plan (`docs_vault/plan/`)
 - **[01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md](file:///Users/sabihakhairohi/Projects/news-alert/real-time-alert/docs_vault/plan/01_COMBINED_CROWD_ANOMALY_DETECTION_STRATEGY.md)**
   - Empirical audit of real Mirpur-13 telemetry JSONL (`353` Android pings, `56.4%` false-trigger diagnosis, RSSI `-89 dBm` ambient bleed vs close crowd, non-phone IoT/AC/TV leak, stale GPS `6.2 km/h` speed flip)

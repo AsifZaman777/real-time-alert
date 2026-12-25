@@ -4,6 +4,7 @@ import {
   Animated,
   AppState,
   FlatList,
+  Image,
   Modal,
   PanResponder,
   Platform,
@@ -1032,7 +1033,7 @@ function BigWarnAppContent() {
               >
                 <Ionicons name="menu" size={20} color="#0F172A" />
               </TouchableOpacity>
-              <Ionicons name="shield-checkmark" size={16} color="#1A73E8" />
+              <Image source={require("./assets/brand-mark.png")} style={styles.brandMark} />
               <Text style={styles.brand}>{t("appName")}</Text>
               <View style={[styles.liveDot, { backgroundColor: statusColor }]} />
             </View>
@@ -1474,6 +1475,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  brandMark: { width: 20, height: 20 },
   brand: {
     color: "#0F172A",
     fontSize: 16.5,

@@ -7,8 +7,11 @@ export const metadata: Metadata = {
     "Get BigWarn Edge for Android (APK) or Apple iPhone (Web App PWA) for real-time Bangladesh road disruption alerts and safe routing.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/mark.svg", type: "image/svg+xml" },
+    ],
+    apple: "/apple-touch-icon.png",
   },
 };
 

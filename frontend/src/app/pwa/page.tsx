@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, LocateFixed, MapPin, RefreshCw, Share, ShieldCheck, X } from "lucide-react";
+import { ArrowLeft, LocateFixed, MapPin, RefreshCw, Share, X } from "lucide-react";
 
 interface PwaAlert {
   cluster_id: string;
@@ -317,7 +317,7 @@ export default function PwaMobileAppPage() {
         <div className="pointer-events-auto rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-blue-600" />
+              <img src="/mark.svg" alt="" className="h-5 w-5" />
               <span className="font-extrabold text-sm text-slate-900">BigWarn iOS PWA</span>
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
