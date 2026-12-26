@@ -67,11 +67,12 @@ Needs about 5 GB of free disk. Rebuild whenever the address changes.
 The app is saved as `~/Downloads/bigwarn-assignment.apk`.
 
 ### Every evening while collecting
+This copies the new data to the laptop, cleans it, then shows which areas still need visits.
 ```bash
 cd dataset/bigwarn_dhaka_crowd_news
-python3 src/collect.py $SERVER          # copy new data to this laptop
-./run_all.sh --from-private             # clean it and rebuild the results
-python3 src/progress.py                 # see which areas still need visits
+python3 src/collect.py $SERVER
+./run_all.sh --from-private
+python3 src/progress.py
 cd ../..
 ```
 
@@ -85,13 +86,13 @@ cd ../..
 ## 2. Production: use these only from `main`
 
 ### Deploy
-First save the crowd scans. The `deploy.sh` on `main` deletes scan files on the server that are not on this laptop.
+First save the crowd scans. The `deploy.sh` on `main` deletes scan files on the server that are not on this laptop. The last line brings you back to the assignment.
 ```bash
 mkdir -p ~/bigwarn-crowd-backup
-scp -i $KEY "$SERVER:real-time-alert/backend/data/crowd/*.jsonl" ~/bigwarn-crowd-backup/
+scp -i $KEY "${SERVER}:real-time-alert/backend/data/crowd/*.jsonl" ~/bigwarn-crowd-backup/
 git checkout main
 ./backend/deploy.sh $SERVER $KEY
-git checkout assignment/data-mining     # come back to the assignment
+git checkout assignment/data-mining
 ```
 
 ### Check that it is running
@@ -130,7 +131,7 @@ ssh -i $KEY $SERVER "sudo journalctl -u bigwarn-tunnel --no-pager | grep -oE 'ht
 | `systemctl restart` on `bigwarn-tunnel` or `bigwarn-assignment-tunnel` | The address changes, and every phone app built with the old one stops working. |
 | `git clean -fdx` or "Discard all changes" in VS Code | It can delete the dataset and labelling sheets. Git has no copy of them. |
 | `git add -f` on anything in `dataset/` | It would publish private scan data. |
-| Clearing R2 from the admin page with the local clear option on | It also deletes the file the scraper is writing, so news is lost until the scraper restarts. |
+| Clearing all of R2 from the admin page | By default it also deletes the file the production scraper is writing, so news is lost until the scraper restarts. |
 | `git branch -D assignment/data-mining` before the steps below | The assignment code would be lost. |
 
 ---
