@@ -12,6 +12,12 @@ fi
 
 BACKEND_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# This script replaces production, so it must not send assignment code there.
+if [[ "$(git -C "$BACKEND_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null)" == assignment/* ]]; then
+  echo "STOPPED: you are on the assignment branch. Use deploy_assignment.sh, or run: git checkout main" >&2
+  exit 1
+fi
+
 rsync -avz --delete \
   --exclude='.DS_Store' \
   --exclude='__pycache__' \

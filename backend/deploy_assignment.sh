@@ -5,7 +5,8 @@
 # Needs backend/.env.assignment, with one of:
 #   BIGWARN_CLOUD_PROVIDER=local and no AWS keys  -> data stay on the server disk (nothing is pruned)
 #   the R2 keys and a DIFFERENT S3_LAKEHOUSE_BUCKET
-# Usage: AZURE_TARGET=user@host AZURE_KEY=~/Downloads/key.pem ./deploy_assignment.sh [--check]
+# Usage: ./deploy_assignment.sh user@host [path/to/key.pem]
+#        ./deploy_assignment.sh --check      (checks only, deploys nothing)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -30,8 +31,8 @@ else
 fi
 if [[ "${1:-}" == "--check" ]]; then echo "Checks passed. Bucket: $NEW, port: $PORT, folder: ~/$APP"; exit 0; fi
 
-TARGET="${AZURE_TARGET:-}"; KEY="${AZURE_KEY:-$HOME/Downloads/bigwarn-vm_key.pem}"
-[[ -n "$TARGET" ]] || die "set AZURE_TARGET=user@host."
+TARGET="${1:-${AZURE_TARGET:-}}"; KEY="${2:-${AZURE_KEY:-$HOME/Downloads/bigwarn-vm_key.pem}}"
+[[ -n "$TARGET" ]] || die "give the server: ./deploy_assignment.sh user@host [key.pem]"
 
 ssh -i "$KEY" "$TARGET" "mkdir -p ~/$APP/backend"
 rsync -az --delete \
