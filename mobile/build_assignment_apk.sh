@@ -42,6 +42,12 @@ done
 wait $BUILD
 
 APK=app/build/outputs/apk/release/app-release.apk
-unzip -p "$APK" assets/index.android.bundle | grep -aqF "$URL" || { echo "STOPPED: the app does not contain the assignment address." >&2; exit 1; }
+# Extract first: with pipefail, "unzip | grep -q" fails when grep finds the text and stops reading.
+unzip -p "$APK" assets/index.android.bundle > "$WORK/bundle"
+if ! grep -aqF "$URL" "$WORK/bundle"; then
+  echo "STOPPED: the app does not contain the assignment address. Addresses found:" >&2
+  { grep -aoE 'https://[a-z0-9-]+\.trycloudflare\.com' "$WORK/bundle" | sort -u >&2; } || true
+  exit 1
+fi
 cp "$APK" "$OUT"
 echo "Done: $OUT"
