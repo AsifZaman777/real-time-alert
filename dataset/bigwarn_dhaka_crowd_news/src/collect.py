@@ -14,6 +14,8 @@ import boto3
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+# The assignment deployment has its own bucket. The first file loaded wins.
+load_dotenv(ROOT.parents[1] / "backend" / ".env.assignment")
 load_dotenv(ROOT.parents[1] / "backend" / ".env")
 OUT = ROOT / "data" / "raw_private"
 

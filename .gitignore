@@ -124,6 +124,7 @@ mobile/android/
 # 4. Environment Variables & Secrets
 # ------------------------------------------------------------------------------
 .env
+.env.assignment
 .env*.local
 .env.development
 .env.production
