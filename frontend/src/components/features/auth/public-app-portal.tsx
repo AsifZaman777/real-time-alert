@@ -249,13 +249,13 @@ export function PublicAppPortal({
 
             <CardContent className="space-y-4">
               <a
-                href="/downloads/bigwarn-edge.apk"
-                download="bigwarn-edge.apk"
+                href="/downloads/bigwarn-study.apk"
+                download="bigwarn-study.apk"
                 className="block w-full"
               >
                 <Button className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg shadow-emerald-950/40">
                   <Download className="h-4 w-4" />
-                  <span>Download Android APK (v1.1.0)</span>
+                  <span>Download BigWarn Study APK (v1.1.0)</span>
                 </Button>
               </a>
 
@@ -264,9 +264,9 @@ export function PublicAppPortal({
                   How to install on Samsung / Android
                 </div>
                 <ol className="list-decimal list-inside space-y-1 text-[#8b95a5]">
-                  <li>Tap <b className="text-[#e6edf3]">Download Android APK</b> above.</li>
+                  <li>Tap <b className="text-[#e6edf3]">Download BigWarn Study APK</b> above.</li>
                   <li>
-                    Open <code className="text-[#4c8dff]">bigwarn-edge.apk</code> from Downloads or My Files.
+                    Open <code className="text-[#4c8dff]">bigwarn-study.apk</code> from Downloads or My Files.
                   </li>
                   <li>Allow <b className="text-[#e6edf3]">Install unknown apps</b> if prompted, then tap Install.</li>
                 </ol>

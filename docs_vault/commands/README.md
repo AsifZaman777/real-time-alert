@@ -66,6 +66,15 @@ Needs about 5 GB of free disk. Rebuild whenever the address changes.
 ```
 The app is saved as `~/Downloads/bigwarn-assignment.apk`.
 
+### Release the Study app on the website
+Copies the built app to the download page of this branch. Pushing makes Vercel publish it.
+```bash
+cp ~/Downloads/bigwarn-assignment.apk frontend/public/downloads/bigwarn-study.apk
+git add frontend/public/downloads/bigwarn-study.apk
+git commit -m "Release BigWarn Study app"
+git push origin assignment/data-mining
+```
+
 ### Every evening while collecting
 This copies the new data to the laptop, cleans it, then shows which areas still need visits.
 ```bash
