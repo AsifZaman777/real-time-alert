@@ -1,0 +1,73 @@
+file,attribute,type,unit,observed_values,missing_code,missing_count,meaning
+crowd_scans.csv,scan_id,ID,,unique,none missing,0,Unique scan ID (hash of collector code and time)
+crowd_scans.csv,collector,nominal,,C1 / C2 / C3,none missing,0,"Phone that made the scan, as a code"
+crowd_scans.csv,source,nominal,,bigwarn_android_app,none missing,0,Collection instrument
+crowd_scans.csv,visit_id,nominal,,68 distinct values,none missing,0,Unbroken stay in one area; a 10-minute pause or a new area starts a new one. Use for grouping
+crowd_scans.csv,recorded_at,datetime,Dhaka time,2026-12-11T12:08:15+0600 to 2026-12-26T05:53:36+0600,none missing,0,Time the server received the scan
+crowd_scans.csv,day,date,,2026-12-11 to 2026-12-26,none missing,0,Calendar day
+crowd_scans.csv,hour_dhaka,numeric,hour,0 to 23,none missing,0,Hour of day
+crowd_scans.csv,part_of_day,ordinal,,afternoon / evening / late_evening / morning / night,none missing,0,"night 0-5, morning 6-11, afternoon 12-16, evening 17-20, late_evening 21-23"
+crowd_scans.csv,weekday,nominal,,Fri / Mon / Sat / Sun / Thu / Tue / Wed,none missing,0,Day of week
+crowd_scans.csv,is_weekend,binary,,True / False,none missing,0,Friday or Saturday
+crowd_scans.csv,area,nominal,,Abdullahpur / Bashundhara / Chankharpul / Eskaton / Farmgate / Karwan Bazar / Kazipara / Mirpur-10 / Mirpur-13 / Mohakhali / Motijheel / Paltan / Press Club / Science Lab / Shahbagh / Shewrapara,none missing,0,Nearest place in area_gazetteer.csv
+crowd_scans.csv,is_major_hub,binary,,True / False,none missing,0,Area is on the app's list of major hubs
+crowd_scans.csv,lat,numeric,degrees,23.73 to 23.88,none missing,0,"Latitude, rounded to about 1 km for privacy"
+crowd_scans.csv,lon,numeric,degrees,90.37 to 90.43,none missing,0,"Longitude, rounded to about 1 km for privacy"
+crowd_scans.csv,gps_low_accuracy,binary,,True / False,none missing,0,accuracy_m is above 100
+crowd_scans.csv,accuracy_m,numeric,metres,6.1 to 460.8,none missing,0,GPS error radius reported by the phone
+crowd_scans.csv,speed_kmh,numeric,km/h,0.0 to 84.4,none missing,0,Phone speed from GPS
+crowd_scans.csv,mobility_state,ordinal,,MOVING / SLOW_MOVING / STATIC,none missing,0,App rule from static share and speed. STATIC if at least 68% of devices are static or speed is under 3.5; SLOW_MOVING if at least 42% or under 10; otherwise MOVING
+crowd_scans.csv,raw_ble_count,numeric,devices,0 to 169,none missing,0,"Bluetooth Low Energy phones and unidentified devices, after filtering accessories"
+crowd_scans.csv,bt_classic_count,numeric,devices,0 to 13,none missing,0,Bluetooth Classic devices; not added to the total
+crowd_scans.csv,wifi_mobile_count,numeric,devices,0 to 35,none missing,0,Phones seen by Wi-Fi = hotspot + peer-to-peer + LAN
+crowd_scans.csv,wifi_hotspot_count,numeric,devices,0 to 34,none missing,0,Mobile hotspots
+crowd_scans.csv,wifi_p2p_count,numeric,devices,0 to 1,none missing,0,Wi-Fi Direct peers
+crowd_scans.csv,wifi_lan_count,numeric,devices,0 to 14,none missing,0,Phones on the same Wi-Fi network
+crowd_scans.csv,wifi_ap_count,numeric,routers,0 to 144,none missing,0,Fixed Wi-Fi routers; not counted as crowd
+crowd_scans.csv,filtered_audio_count,numeric,devices,0 to 91,none missing,0,"Earbuds, watches and tags left out of the total"
+crowd_scans.csv,filtered_other_count,numeric,devices,0 to 29,none missing,0,"TVs, PCs and similar left out of the total"
+crowd_scans.csv,avg_rssi_dbm,numeric,dBm,-100 to -31,none missing,0,Mean signal strength of detected devices
+crowd_scans.csv,cell_rsrp_dbm,numeric,dBm,-123.0 to -55.0,empty cell,7,4G signal power
+crowd_scans.csv,cell_rsrq_db,numeric,dB,-26.0 to -7.0,empty cell,7,4G signal quality
+crowd_scans.csv,cell_load_percent,numeric,%,12.0 to 90.0,empty cell,7,"Estimated cell tower load; an estimate, not an operator figure"
+crowd_scans.csv,cell_tower_count,numeric,towers,0 to 17,none missing,0,Visible cell towers
+crowd_scans.csv,cell_network_type,nominal,,2G_GSM / 4G_LTE,none missing,0,Mobile network type
+crowd_scans.csv,cell_signal_defaulted,binary,,True / False,none missing,0,Cell signal equalled the server default and was set to missing
+crowd_scans.csv,static_devices,numeric,devices,0 to 136,none missing,0,"Devices judged not moving, including the phone itself when still"
+crowd_scans.csv,moving_devices,numeric,devices,0 to 85,none missing,0,Total minus static devices
+crowd_scans.csv,static_percent,numeric,%,0 to 100,none missing,0,Static share of all devices
+crowd_scans.csv,total_crowd_around_me,numeric,devices,1 to 170,none missing,0,"1 (own phone) + raw_ble_count + wifi_mobile_count. A count of devices, not people"
+crowd_scans.csv,density_per_100m2,numeric,devices per 100 m2,0.01 to 2.16,none missing,0,Total over a circle with an assumed 50 m radius
+crowd_scans.csv,peak_threshold,numeric,devices,25 to 45,none missing,0,"App alert threshold: 45 in major hubs, 25 elsewhere"
+crowd_scans.csv,exceeds_peak,binary,,True / False,none missing,0,"Total is at or above peak_threshold, or cell load is at least 75%"
+crowd_scans.csv,news_events_24h_3km,numeric,place mentions,0.0 to 58.0,empty cell,443,Disruption-news place mentions within 3 km of the area centre in the 24 h before the scan
+crowd_scans.csv,news_events_24h_dhaka,numeric,articles,10.0 to 87.0,empty cell,443,Disruption articles naming a Dhaka place in the 24 h before the scan
+crowd_scans.csv,crowd_level,"ordinal, TARGET",,high / low / moderate,none missing,0,"low 1-9, moderate 10-24, high 25 or more devices"
+news_articles.csv,article_id,ID,,unique,none missing,0,Unique article ID (hash of URL)
+news_articles.csv,source,nominal,,44 distinct values,none missing,0,News portal
+news_articles.csv,site_key,nominal,,44 distinct values,none missing,0,Portal code
+news_articles.csv,lang,nominal,,bn / en,none missing,0,"bn = Bangla, en = English"
+news_articles.csv,url,text,,unique,none missing,0,Link to the original article
+news_articles.csv,headline,text,,free text,none missing,0,Headline as published; rights stay with the publisher
+news_articles.csv,section,nominal,,6681 distinct values,none missing,0,Section taken from the URL
+news_articles.csv,published,datetime,Dhaka time,2026-12-13 00:00:00+06:00 to 2026-12-26 05:30:19+06:00,none missing,0,"Publish time, with the 6-hour Google News error corrected"
+news_articles.csv,ingested_at,datetime,Dhaka time,2026-12-13 00:02:08+06:00 to 2026-12-26 05:33:58+06:00,none missing,0,Time collected
+news_articles.csv,word_count,numeric,words,0 to 8623,none missing,0,Length of the text collected
+news_articles.csv,has_full_text,binary,,True / False,none missing,0,"Tags were made from the article text, not only the headline"
+news_articles.csv,via_google_news,binary,,True / False,none missing,0,Collected through the Google News feed
+news_articles.csv,publish_time_suspect,binary,,True / False,none missing,0,Publish time is after collection time
+news_articles.csv,repeat_headline,binary,,True / False,none missing,0,Same headline already seen under another URL
+news_articles.csv,is_disruption,"binary, RULE LABEL",,True / False,none missing,0,Keyword rule found an event and a place; not checked by a person
+news_articles.csv,event_primary,"nominal, RULE LABEL",,accident / blockade / clash / fire / gunfire / murder / none / power_outage / procession / strike / waterlogging,none missing,0,"First event type found, or none"
+news_articles.csv,event_types,nominal set,,87 distinct values,empty cell,48907,"All event types found, separated by |"
+news_articles.csv,locations,nominal set,,344 distinct values,empty cell,50135,"All places found, separated by |"
+news_articles.csv,in_dhaka,binary,,True / False,none missing,0,At least one place is in Dhaka
+crowd_area_hourly.csv,area,nominal,,Abdullahpur / Bashundhara / Chankharpul / Eskaton / Farmgate / Karwan Bazar / Kazipara / Mirpur-10 / Mirpur-13 / Mohakhali / Motijheel / Paltan / Press Club / Science Lab / Shahbagh / Shewrapara,none missing,0,Area name
+crowd_area_hourly.csv,day,date,,2026-12-11 to 2026-12-26,none missing,0,Calendar day
+crowd_area_hourly.csv,hour_dhaka,numeric,hour,0 to 23,none missing,0,Hour of day
+crowd_area_hourly.csv,scans,numeric,scans,1 to 505,none missing,0,Scans in the group
+crowd_area_hourly.csv,visits,numeric,visits,1 to 2,none missing,0,Separate visits in the group
+crowd_area_hourly.csv,median_devices,numeric,devices,1.0 to 135.5,none missing,0,Median of total_crowd_around_me
+crowd_area_hourly.csv,max_devices,numeric,devices,1 to 170,none missing,0,Maximum of total_crowd_around_me
+crowd_area_hourly.csv,mean_cell_load,numeric,%,26.0 to 86.0,none missing,0,Mean estimated cell load
+crowd_area_hourly.csv,news_events_24h_3km,numeric,place mentions,0.0 to 58.0,empty cell,17,Highest value in the group

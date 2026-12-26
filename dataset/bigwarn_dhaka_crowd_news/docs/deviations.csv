@@ -1,0 +1,6 @@
+date,event,effect_on_data,action,source_of_evidence
+2026-12-16,No crowd scans recorded,Gap in crowd data,Reported; not filled,collection_log.csv
+2026-12-13 to 2026-12-26,Google News times stored 6 hours early,29699 publish times wrong,Corrected in clean.py; collector code fixed locally on 2026-12-26,quality_audit.csv
+2026-12-11 to 2026-12-26,Phone resent cached sensor readings,685 repeated scans,Dropped in clean.py; kept in raw,quality_audit.csv
+2026-12-26,Gold alert files for 20 22 and 23 December overwritten with empty lists in cloud,None: Gold is not used here,Code fixed locally on 2026-12-26,cloud storage listing
+TO FILL BY GROUP,Any other change from the approved protocol,,,

@@ -23,6 +23,7 @@ import json
 import math
 import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -622,6 +623,7 @@ class CrowdIntelligenceService:
         f_audio = int(record.get("filtered_audio_count", 0))
         f_other = int(record.get("filtered_other_count", 0))
         return {
+            "scan_id": uuid.uuid4().hex,
             "recorded_at": record.get("last_ping_iso") or now_dt.isoformat(timespec="seconds"),
             "ts": record.get("ts"),
             "day": now_dt.strftime("%Y-%m-%d"),
@@ -653,6 +655,7 @@ class CrowdIntelligenceService:
             "cell_tower_count": record.get("cell_tower_count"),
             "cell_network_type": record.get("cell_network_type"),
             "avg_rssi_dbm": record.get("avg_rssi_dbm"),
+            "cell_signal_defaulted": bool(record.get("cell_signal_defaulted", False)),
             "scan_radius_m": radius_m,
             "static_devices": static_dev,
             "moving_devices": moving_dev,
@@ -840,6 +843,7 @@ class CrowdIntelligenceService:
             "cell_network_type": c_net_type,
             "avg_rssi_dbm": int(avg_rssi_dbm or -70),
             "scan_radius_m": max(15, min(100, int(scan_radius_m or 50))),
+            "cell_signal_defaulted": cell_rsrp_dbm is None or cell_rsrq_db is None,
             "peak_threshold": peak_threshold,
             "snap_distance_km": snap_dist_km,
             "ts": now_s,

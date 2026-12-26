@@ -875,6 +875,17 @@ def parse_rss_date(raw_date: str | None) -> datetime | None:
     if not raw_date:
         return None
     s = raw_date.strip()
+    # RFC-2822 dates carry their own zone ("... GMT"). parse_iso() would fall through to the
+    # free-text parser, which drops the zone and reads GMT as Dhaka time (6 hours too early).
+    if re.match(r"^(?:[A-Za-z]{3},\s*)?\d{1,2}\s+[A-Za-z]{3}\s+\d{4}\s", s):
+        try:
+            from email.utils import parsedate_to_datetime
+            d = parsedate_to_datetime(s)
+            if d.tzinfo is None:
+                d = d.replace(tzinfo=DHAKA)
+            return d.astimezone(DHAKA)
+        except (TypeError, ValueError):
+            pass
     dt_iso = parse_iso(s)
     if dt_iso:
         return dt_iso
@@ -1280,6 +1291,7 @@ class Output:
             self.log.flush()
             self.jsonl.write(json.dumps({
                 "event": "NEW",
+                "time_schema": 2,  # 2 = feed times keep their own zone; older records lack this field
                 "ingested_at": ts.isoformat(timespec="seconds"),
                 "source": source,
                 "site_key": art.get("site_key", ""),

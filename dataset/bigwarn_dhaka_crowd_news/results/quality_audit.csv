@@ -1,0 +1,17 @@
+table,check,count,rows_checked,percent,action
+news,"missing headline, URL or publish time",0,53306,0.0,none needed
+news,duplicate URL,1,53306,0.0,keep first
+news,publish time 6 h early (GMT read as Dhaka time),29699,53306,55.71,add 6 hours
+news,"publish time after collection, once corrected",0,53306,0.0,flag in publish_time_suspect
+news,headline-only record (no article text),29772,53306,55.85,keep; flag in has_full_text
+news,same headline under another URL,6640,53306,12.46,keep (separate reports); flag in repeat_headline
+news,disruption articles,3170,53306,5.95,none; class imbalance is reported
+crowd,missing values (any column),0,3844,0.0,none needed
+crowd,duplicate scan ID,0,3844,0.0,none needed
+crowd,device totals do not add up,0,3844,0.0,none needed
+crowd,outside Bangladesh,0,3844,0.0,none needed
+crowd,cell signal equals the server default (hidden missing value),9,3844,0.23,set cell signal fields to missing
+crowd,GPS accuracy worse than 100 m,36,3844,0.94,keep; flag in gps_low_accuracy
+crowd,crowd count above Q3 + 1.5 IQR,194,3844,5.05,"keep; real busy places, not errors"
+crowd,repeats the previous scan exactly within 30 s (cached sensor reading),685,3844,17.82,drop; it adds no new measurement
+crowd,no 24 h of news before the scan,443,3159,14.02,leave missing

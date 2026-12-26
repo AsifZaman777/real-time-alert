@@ -1,0 +1,15 @@
+task,model,protocol,n,macro_f1,balanced_accuracy,roc_auc
+crowd_level,majority class,held-out visits,532,0.21,0.333,0.5
+crowd_level,majority class,5-fold CV on training visits,2627,0.206,0.333,
+crowd_level,majority class,unseen areas (5 area folds),3159,0.139,0.172,
+crowd_level,logistic regression,held-out visits,532,0.675,0.678,0.836
+crowd_level,logistic regression,5-fold CV on training visits,2627,0.458,0.459,
+crowd_level,logistic regression,unseen areas (5 area folds),3159,0.302,0.307,
+crowd_level,decision tree,held-out visits,532,0.514,0.538,0.739
+crowd_level,decision tree,5-fold CV on training visits,2627,0.568,0.571,
+crowd_level,decision tree,unseen areas (5 area folds),3159,0.177,0.193,
+crowd_level,random forest,held-out visits,532,0.571,0.583,0.813
+crowd_level,random forest,5-fold CV on training visits,2627,0.555,0.562,
+crowd_level,random forest,unseen areas (5 area folds),3159,0.173,0.208,
+news is_disruption (rule label),majority class,last 20% by time,9333,0.479,0.5,0.5
+news is_disruption (rule label),TF-IDF + logistic regression,last 20% by time,9333,0.789,0.861,0.944

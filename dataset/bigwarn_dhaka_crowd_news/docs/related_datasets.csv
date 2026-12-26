@@ -1,0 +1,7 @@
+dataset,what_it_offers,gap_for_this_problem,reference
+Weppner and Lukowicz 2013,Crowd density from phones scanning Bluetooth at German public events,Not Dhaka; no news context,https://ieeexplore.ieee.org/document/6526732
+Schauer Werner and Marcus 2014,Wi-Fi and Bluetooth crowd estimates at a German airport,Indoor; not Dhaka,https://portal.fis.tum.de/en/publications/estimating-crowd-densities-and-pedestrian-flows-using-wi-fi-and-b/
+Dhaka_Traffic_Data,Traffic congestion over space and time in Dhaka,Traffic rather than crowds; no radio scans,https://data.mendeley.com/datasets/phkvy2xwrt/1
+Bangladeshi Traffic Flow Dataset,Video-based flow at two Dhaka junctions,Two sites; no crowd level or news,https://data.mendeley.com/datasets/h8bfgtdp2r/3
+Potrika,664880 Bangla news articles in eight topics,Topics rather than located disruption events,https://arxiv.org/abs/2210.09389
+ACLED,Human-coded political violence events including Bangladesh,Not live; no crowd measurement,https://acleddata.com

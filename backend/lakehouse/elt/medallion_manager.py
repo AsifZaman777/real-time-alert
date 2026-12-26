@@ -465,6 +465,10 @@ class MedallionLakehouseManager:
         silver_records: list[dict[str, Any]],
         gold_alerts: list[dict[str, Any]],
     ) -> None:
+        # A day already pruned from this server loads as zero articles. Saving that would
+        # replace the good Gold file in the cloud with an empty list.
+        if not raw_items:
+            return
         if not self._persist_lock.acquire(blocking=False):
             return
 

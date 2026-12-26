@@ -230,7 +230,14 @@ class R2ArchiveService:
         y, mo, d = day_str.split("-")
         ts_folder = f"retention_archives/date={day_str}/ts={ts_slug}"
 
-        targets: list[tuple[Path, str, bool]] = [
+        # Crowd scans can exist on days without news. Requiring news layers on those days made
+        # the archive "fail" and re-upload a new copy every hour.
+        has_news = any(
+            p.exists() for p in (bronze_file, silver_file, self.logs_dir / f"news_stream_{day_str}.jsonl")
+        )
+        empty_gold_stub = not has_news and gold_file.exists() and gold_file.stat().st_size <= 2
+
+        news_targets: list[tuple[Path, str, bool]] = [
             # (local_path, r2_object_key, is_required_medallion_layer)
             (gold_file, f"{ts_folder}/gold/{gold_file.name}", True),
             (silver_file, f"{ts_folder}/silver/{silver_file.name}", True),
@@ -241,6 +248,9 @@ class R2ArchiveService:
             (silver_file, f"silver/date={day_str}/{silver_file.name}", False),
             (bronze_file, f"bronze/date={day_str}/{bronze_file.name}", False),
         ]
+        targets: list[tuple[Path, str, bool]] = []
+        if not empty_gold_stub:
+            targets = [(p, key, req and has_news) for p, key, req in news_targets]
 
         for ext in ("jsonl", "log"):
             raw_p = self.logs_dir / f"news_stream_{day_str}.{ext}"
@@ -251,8 +261,9 @@ class R2ArchiveService:
         crowd_dir = self.logs_dir.parent / "crowd"
         crowd_raw = crowd_dir / f"crowd_telemetry_{day_str}.jsonl"
         if crowd_raw.exists():
-            targets.append((crowd_raw, f"{ts_folder}/crowd/{crowd_raw.name}", False))
-            targets.append((crowd_raw, f"crowd/raw/{crowd_raw.name}", False))
+            # Primary data: the local copy may only be pruned once both uploads succeed.
+            targets.append((crowd_raw, f"{ts_folder}/crowd/{crowd_raw.name}", True))
+            targets.append((crowd_raw, f"crowd/raw/{crowd_raw.name}", True))
         crowd_profiles = self.lakehouse.gold_dir / "crowd_area_profiles.json"
         if crowd_profiles.exists():
             targets.append((crowd_profiles, "crowd/gold/crowd_area_profiles.json", False))

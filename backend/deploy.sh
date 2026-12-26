@@ -17,6 +17,7 @@ rsync -avz --delete \
   --exclude='__pycache__' \
   --exclude='*.pyc' \
   --exclude='data/logs/*' \
+  --exclude='data/crowd/*' \
   --exclude='data/seen_urls.json' \
   --exclude='data/dynamic_locations_cache.json' \
   --exclude='lakehouse/storage/*' \

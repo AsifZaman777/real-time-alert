@@ -1,0 +1,12 @@
+# Exact GPS, device names, Wi-Fi names and copyrighted article text. Never publish.
+data/raw_private/
+# Large, rebuilt by src/deidentify.py and src/clean.py
+data/raw/news/
+data/interim/
+__pycache__/
+.ipynb_checkpoints/
+# Dated scans show where the collector was. Unignore only after they give written consent.
+data/raw/crowd/
+data/processed/
+docs/collection_log.csv
+docs/labelling/
