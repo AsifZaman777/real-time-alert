@@ -1,4 +1,5 @@
 import { NativeModules, PermissionsAndroid, Platform } from "react-native";
+import { shareInFlight } from "./scanStatus";
 
 export interface BleScanTelemetry {
   bleCount: number;
@@ -34,7 +35,6 @@ export interface BleScanTelemetry {
   scannerMode: string;
 }
 
-let scanStartAttempted = false;
 let lastKnownSnapshot: BleScanTelemetry = {
   bleCount: 0,
   bleStaticCount: 0,
@@ -69,7 +69,22 @@ let lastKnownSnapshot: BleScanTelemetry = {
   scannerMode: "GPS_ONLY_FALLBACK",
 };
 
-export async function requestMultiRadioPermissionsAsync(): Promise<void> {
+/**
+ * The only place that may open an Android permission dialog. Android handles one request at a
+ * time: a second one is refused at once and can leave the first waiting forever, which stopped
+ * scans on a fresh install. Location is asked for here too, for the same reason.
+ */
+export const requestMultiRadioPermissionsAsync = shareInFlight(requestPermissions);
+
+let startupRequest: Promise<void> | null = null;
+
+/** Asks once per app start; later calls wait for that same answer. */
+export function ensureScanPermissionsAsync(): Promise<void> {
+  if (!startupRequest) startupRequest = requestMultiRadioPermissionsAsync();
+  return startupRequest;
+}
+
+async function requestPermissions(): Promise<void> {
   if (Platform.OS !== "android") return;
   try {
     const sdkInt =
@@ -112,11 +127,6 @@ async function ensureNativeMultiRadioStarted(): Promise<boolean> {
   }
 
   try {
-    if (!scanStartAttempted) {
-      scanStartAttempted = true;
-      await requestMultiRadioPermissionsAsync();
-    }
-
     const started = await nativeBle.startBleScan();
     return Boolean(started);
   } catch {

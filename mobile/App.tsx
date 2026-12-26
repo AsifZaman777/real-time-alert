@@ -5,6 +5,7 @@ import {
   AppState,
   FlatList,
   Image,
+  Linking,
   Modal,
   PanResponder,
   Platform,
@@ -37,7 +38,12 @@ import {
   VerifiedHeatmapZone,
 } from "./src/types/alert";
 import { OsmMapWebView, RouteRoadGeometry } from "./src/components/OsmMapWebView";
-import { scanNearbyBleCrowdAsync } from "./src/services/bleCrowdScanner";
+import {
+  ensureScanPermissionsAsync,
+  requestMultiRadioPermissionsAsync,
+  scanNearbyBleCrowdAsync,
+} from "./src/services/bleCrowdScanner";
+import { findScanIssue, ScanIssue } from "./src/services/scanStatus";
 import { VeracityMeter } from "./src/components/VeracityMeter";
 import { AreaDetailModal } from "./src/components/AreaDetailModal";
 import { HelpMenuModal } from "./src/components/HelpMenuModal";
@@ -234,6 +240,11 @@ function BigWarnAppContent() {
   const gpsSpeedKmhRef = useRef<number>(0);
   const gpsAccuracyMRef = useRef<number>(18);
   const crowdSyncInFlightRef = useRef<boolean>(false);
+  const watchSubRef = useRef<Location.LocationSubscription | null>(null);
+  const watchStartingRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const sendFailuresRef = useRef<number>(0);
+  const [scanIssue, setScanIssue] = useState<ScanIssue | null>(null);
   const appStateRef = useRef<string>(AppState.currentState || "active");
 
   // Draggable Bottom Drawer Geometry & Gesture Physics
@@ -393,7 +404,17 @@ function BigWarnAppContent() {
   const handleLocateMe = useCallback(
     async (flyTo: boolean = true) => {
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (Platform.OS === "android") {
+          await ensureScanPermissionsAsync();
+          const current = await Location.getForegroundPermissionsAsync();
+          if (flyTo && current.status !== "granted") {
+            await requestMultiRadioPermissionsAsync();
+          }
+        }
+        const { status } =
+          Platform.OS === "android"
+            ? await Location.getForegroundPermissionsAsync()
+            : await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") {
           if (flyTo) {
             setFocusCoords({
@@ -430,38 +451,69 @@ function BigWarnAppContent() {
     [applyPositionSample, currentLocation.lat, currentLocation.lon]
   );
 
-  useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
-    let active = true;
-    (async () => {
-      await handleLocateMe(false);
-      try {
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status === "granted" && active) {
-          sub = await Location.watchPositionAsync(
-            {
-              accuracy: Location.Accuracy.Balanced,
-              timeInterval: 5000,
-              distanceInterval: 2,
-            },
-            (pos) => {
-              if (active) applyPositionSample(pos, false);
-            }
-          );
+  // Safe to call repeatedly: starts tracking as soon as location is allowed and switched on.
+  const ensureLocationWatch = useCallback(async () => {
+    if (watchSubRef.current || watchStartingRef.current) return;
+    watchStartingRef.current = true;
+    try {
+      const { status } = await Location.getForegroundPermissionsAsync();
+      if (status !== "granted" || !mountedRef.current) return;
+      const sub = await Location.watchPositionAsync(
+        {
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 5000,
+          distanceInterval: 2,
+        },
+        (pos) => {
+          if (mountedRef.current) applyPositionSample(pos, false);
         }
-      } catch {}
-    })();
+      );
+      if (mountedRef.current) watchSubRef.current = sub;
+      else sub.remove();
+    } catch {
+      // Location is switched off; the crowd loop tries again.
+    } finally {
+      watchStartingRef.current = false;
+    }
+  }, [applyPositionSample]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    handleLocateMe(false);
     return () => {
-      active = false;
+      mountedRef.current = false;
       try {
-        sub?.remove();
+        watchSubRef.current?.remove();
       } catch {}
+      watchSubRef.current = null;
     };
   }, []);
+
+  const handleFixScanIssue = useCallback(async () => {
+    try {
+      if (scanIssue === "locationOff") {
+        await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
+      } else if (scanIssue === "bluetoothOff") {
+        await Linking.sendIntent("android.settings.BLUETOOTH_SETTINGS");
+      } else if (scanIssue === "locationPermission" || scanIssue === "nearbyPermission") {
+        await requestMultiRadioPermissionsAsync();
+        const { status } = await Location.getForegroundPermissionsAsync();
+        const snap = await scanNearbyBleCrowdAsync(gpsSpeedKmhRef.current);
+        // Android stops showing the dialog after two refusals; only Settings works then.
+        if (status !== "granted" || !snap.hasBlePerm) await Linking.openSettings();
+      }
+    } catch {
+      Linking.openSettings().catch(() => {});
+    }
+    syncCrowdTelemetryRef.current?.();
+  }, [scanIssue]);
 
   const syncCrowdTelemetry = useCallback(async () => {
     if (crowdSyncInFlightRef.current) return;
     crowdSyncInFlightRef.current = true;
+    // Wait for the permission dialog before the 8 s limit starts.
+    await ensureScanPermissionsAsync().catch(() => {});
+    ensureLocationWatch();
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
     try {
@@ -528,6 +580,7 @@ function BigWarnAppContent() {
             },
             body: JSON.stringify(pingBody),
           });
+          sendFailuresRef.current = pingRes.ok ? 0 : sendFailuresRef.current + 1;
           if (pingRes.ok) {
             const pData = await pingRes.json().catch(() => null);
             if (pData?.snapshot && Array.isArray(pData.snapshot.heatmaps)) {
@@ -535,7 +588,23 @@ function BigWarnAppContent() {
               appliedFromPing = true;
             }
           }
-        } catch {}
+        } catch {
+          sendFailuresRef.current += 1;
+        }
+      }
+
+      if (Platform.OS === "android" && bleScan.diagStatus !== "NATIVE_MODULE_UNAVAILABLE") {
+        const perm = await Location.getForegroundPermissionsAsync().catch(() => null);
+        setScanIssue(
+          findScanIssue({
+            locationGranted: perm?.status === "granted",
+            locationOn: bleScan.isLocationEnabled,
+            hasFix: hasRealGpsFixRef.current,
+            sendFailures: sendFailuresRef.current,
+            hasBlePerm: bleScan.hasBlePerm,
+            bluetoothOn: bleScan.isBtEnabled,
+          })
+        );
       }
 
       if (!appliedFromPing) {
@@ -555,7 +624,7 @@ function BigWarnAppContent() {
       clearTimeout(timeoutId);
       crowdSyncInFlightRef.current = false;
     }
-  }, [applyPositionSample]);
+  }, [applyPositionSample, ensureLocationWatch]);
 
   const syncCrowdTelemetryRef = useRef<() => Promise<void>>(syncCrowdTelemetry);
   syncCrowdTelemetryRef.current = syncCrowdTelemetry;
@@ -1182,6 +1251,20 @@ function BigWarnAppContent() {
           )}
         </SurfaceCard>
 
+        {/* Says why this phone is not scanning, because the crowd circle needs its own scans */}
+        {scanIssue && (
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={handleFixScanIssue}
+            style={[styles.advisoryPill, styles.scanIssuePill]}
+          >
+            <View style={styles.advisorySingleRow}>
+              <Ionicons name="warning" size={14} color="#B45309" />
+              <Text style={styles.scanIssueText}>{t(`scan_${scanIssue}`)}</Text>
+            </View>
+          </TouchableOpacity>
+        )}
+
         {/* Active Pin-Mode Instruction Pill OR Concise Single-Line Advisory Strip */}
         {pinMode ? (
           <View style={styles.pinBanner}>
@@ -1433,6 +1516,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  scanIssuePill: { backgroundColor: "#FFFBEB", borderColor: "#FCD34D" },
+  scanIssueText: { flex: 1, color: "#92400E", fontSize: 12, fontWeight: "700" },
   root: {
     flex: 1,
     backgroundColor: "#F8F9FA",

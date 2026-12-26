@@ -71,6 +71,12 @@ export const en = {
   heatmapScaleSub: "Darker colors mean more people detected nearby",
   permissionsBtn: "Refresh Location, Bluetooth & Wi-Fi Permissions",
   permissionsDone: "Sensor permissions checked",
+  scan_locationPermission: "Not scanning: allow Location. Tap to fix",
+  scan_locationOff: "Not scanning: Location is off. Tap to turn on",
+  scan_noFix: "Finding your location. Scanning starts after that",
+  scan_sendFailed: "Scans are not reaching the server. Check internet",
+  scan_nearbyPermission: "Bluetooth not counted: allow Nearby devices. Tap to fix",
+  scan_bluetoothOff: "Bluetooth is off, so counts are too low. Tap to turn on",
 
   feat1Title: "Real-Time Disruption Radar",
   feat1Desc: "Tracks road blockades, hartals, clashes, fires, and heavy jams across Bangladesh from verified reports.",
