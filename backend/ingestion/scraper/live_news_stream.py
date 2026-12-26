@@ -34,7 +34,8 @@ import re
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+import os
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib import robotparser
@@ -763,6 +764,7 @@ class Fetcher:
         self.rp: robotparser.RobotFileParser | None = None
         self.crawl_delay: float = 0.0
         self.status = 0
+        self.last_activity = time.monotonic()
 
     def load_robots(self, home: str) -> None:
         self.home_url = home
@@ -797,6 +799,7 @@ class Fetcher:
         p = urlparse(url)
         site_origin = f"{p.scheme}://{p.netloc}/" if p.scheme and p.netloc else self.home_url
         for attempt in range(tries):
+            self.last_activity = time.monotonic()
             try:
                 req_headers = {"Referer": self.home_url or site_origin}
                 if attempt > 0:
@@ -1341,7 +1344,7 @@ class Output:
 
     def save_seen(self, seen: dict) -> None:
         tmp = self.seen_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(seen, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(json.dumps(dict(seen), ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.seen_path)
 
 
@@ -1351,6 +1354,10 @@ def classify(art: dict) -> str:
     if ref is None:
         return "nodate"
     return "today" if ref.date() == now_dhaka().date() else "old"
+
+
+ROUND_LIMIT_S = 120   # start the next round after this, even if some sites are still busy
+STUCK_AFTER_S = 300   # a site with no new request for this long is hanging
 
 
 class Ctx:
@@ -1644,11 +1651,23 @@ def main():
              f"Logs: {Path(args.out_dir).resolve()}")
 
     pool = ThreadPoolExecutor(max_workers=min(32, len(sites)))
+    running: dict = {}        # site key -> (site, future); a slow site carries over to the next round
+    swept: set[str] = set()   # sites that finished their first full pass
     try:
         while True:
             rounds += 1
-            futures = [(s, pool.submit(safe_scrape, ctx, s, rounds, rounds == 1)) for s in sites]
-            counts = {s["name"]: fut.result() for s, fut in futures}
+            for s in sites:
+                if s["key"] not in running:
+                    fetchers[s["key"]].last_activity = time.monotonic()
+                    running[s["key"]] = (s, pool.submit(safe_scrape, ctx, s, rounds, s["key"] not in swept))
+            # One slow or hanging site must not hold up the others.
+            wait_futures([fut for _, fut in running.values()], timeout=None if args.once else ROUND_LIMIT_S)
+            counts = {}
+            for key, (s, fut) in list(running.items()):
+                if fut.done():
+                    counts[s["name"]] = fut.result()
+                    swept.add(key)
+                    del running[key]
             new = sum(counts.values())
             total_new += new
             out.save_seen(seen)
@@ -1659,6 +1678,14 @@ def main():
                      + f", {total_new} total this run. Next check in {wait:.0f}s")
             if args.once:
                 break
+            stuck = [s["name"] for key, (s, fut) in running.items()
+                     if fut.running() and time.monotonic() - fetchers[key].last_activity > STUCK_AFTER_S]
+            if stuck:
+                # A blocked socket read cannot be cancelled from another thread, so start afresh.
+                out.note(f"   ! no response for {STUCK_AFTER_S}s from {', '.join(stuck)}; restarting the scraper")
+                out.save_seen(seen)
+                sys.stdout.flush()
+                os.execv(sys.executable, [sys.executable, *sys.argv])
             if ctx.stop.wait(wait):
                 break
     except KeyboardInterrupt:
