@@ -6,6 +6,12 @@ Welcome to the central documentation vault for the **BigWarn Real-Time Banglades
 
 ## 🗂️ Vault Directory Index
 
+### 🧰 Commands (`docs_vault/commands/`)
+- **[README.md](./commands/README.md)**
+  - Everyday commands for the assignment and production servers, and what not to run
+
+---
+
 ### 1. ⚙️ Backend (`docs_vault/backend/`)
 - **[01_ARCHITECTURE_AND_MEDALLION_LAKEHOUSE.md](file:///Users/sabihakhairohi/Projects/news-alert/real-time-alert/docs_vault/backend/01_ARCHITECTURE_AND_MEDALLION_LAKEHOUSE.md)**
   - End-to-end 45-portal bilingual scraper (`run_streamer.py`)
