@@ -70,6 +70,9 @@ class StreamService:
         """When the 2-day (48h) window advances to a new 2-day cycle, exports ALL expired
         Bronze + Silver + Gold data into one timestamped .txt archive in Cloudflare R2,
         then clears stale local active news & caches so the new 2-day stream starts fresh."""
+        # With no cloud copy, this server holds the only one. Keep it.
+        if not cloud_connector.is_cloud_enabled:
+            return []
         keep_days = set(active_two_day_window())
         stale_files: list[tuple[str, Path]] = []
         for p in sorted(self.primary_logdir.glob("news_stream_*.jsonl")):

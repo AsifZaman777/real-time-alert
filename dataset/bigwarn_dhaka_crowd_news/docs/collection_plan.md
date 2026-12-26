@@ -5,7 +5,7 @@ The number targets are our suggestions for a balanced dataset. The rubric itself
 ## Before the first scan
 1. Teacher approves `protocol_DRAFT.md`. Fill it in, then save the signed copy as `protocol.pdf`.
 2. Every phone owner signs `../ethics/consent_template.md`.
-3. Deploy this branch beside production with `backend/deploy_assignment.sh` (never `deploy.sh`, which replaces production). It needs its own R2 bucket in `backend/.env.assignment`. Then build the phone app with `EXPO_PUBLIC_BIGWARN_FEED_URL` set to the assignment address, or scans will still go to production.
+3. Deploy this branch beside production with `backend/deploy_assignment.sh` (never `deploy.sh`, which replaces production). Its data stay on the server disk, so the cloud limit does not apply and nothing needs clearing. Then build the phone app with `EXPO_PUBLIC_BIGWARN_FEED_URL` set to the assignment address, or scans will still go to production.
 4. Put the first collection day in `collection_window.json`, for example `"start": "2026-12-28"`. Earlier data are then left out of the dataset.
 5. Pilot: collect 5-10% of the target, run the steps under "Every evening", and write down what you changed.
 
@@ -18,7 +18,7 @@ The number targets are our suggestions for a balanced dataset. The rubric itself
 
 ## Every evening
 ```
-python3 src/collect.py
+python3 src/collect.py user@server
 ./run_all.sh --from-private
 python3 src/progress.py
 ```

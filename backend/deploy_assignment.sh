@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Deploy the assignment branch BESIDE production, never over it.
-# Own folder (~/real-time-alert-assignment), own port (8766), own services, own R2 bucket.
+# Own folder (~/real-time-alert-assignment), own port (8766), own services, own storage.
 #
-# Needs backend/.env.assignment: a copy of .env with a DIFFERENT S3_LAKEHOUSE_BUCKET.
+# Needs backend/.env.assignment, with one of:
+#   BIGWARN_CLOUD_PROVIDER=local and no AWS keys  -> data stay on the server disk (nothing is pruned)
+#   the R2 keys and a DIFFERENT S3_LAKEHOUSE_BUCKET
 # Usage: AZURE_TARGET=user@host AZURE_KEY=~/Downloads/key.pem ./deploy_assignment.sh [--check]
 set -euo pipefail
 
@@ -16,11 +18,16 @@ die() { echo "STOPPED: $1" >&2; exit 1; }
 bucket() { sed -n 's/^S3_LAKEHOUSE_BUCKET=//p' "$1" | tail -n 1 | tr -d "\"' \r"; }
 
 [[ "$(git -C "$HERE" rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]] || die "switch to $BRANCH first."
-[[ -f "$ENV_FILE" ]] || die "create backend/.env.assignment (copy .env, then change S3_LAKEHOUSE_BUCKET)."
+[[ -f "$ENV_FILE" ]] || die "create backend/.env.assignment (see the top of this script)."
 [[ -f "$HERE/.env" ]] || die "backend/.env is missing, so the production bucket cannot be compared."
 NEW="$(bucket "$ENV_FILE")"; PROD="$(bucket "$HERE/.env")"
-[[ -n "$NEW" ]] || die "S3_LAKEHOUSE_BUCKET is empty in .env.assignment."
-[[ "$NEW" != "${PROD:-bigwarn}" && "$NEW" != "bigwarn" ]] || die "the assignment must not use the production bucket."
+if grep -q '^BIGWARN_CLOUD_PROVIDER=local$' "$ENV_FILE"; then
+  ! grep -qE '^(AWS_|S3_|AZURE_)' "$ENV_FILE" || die "local storage must not carry cloud keys."
+  NEW="none (server disk)"
+else
+  [[ -n "$NEW" ]] || die "S3_LAKEHOUSE_BUCKET is empty in .env.assignment."
+  [[ "$NEW" != "${PROD:-bigwarn}" && "$NEW" != "bigwarn" ]] || die "the assignment must not use the production bucket."
+fi
 if [[ "${1:-}" == "--check" ]]; then echo "Checks passed. Bucket: $NEW, port: $PORT, folder: ~/$APP"; exit 0; fi
 
 TARGET="${AZURE_TARGET:-}"; KEY="${AZURE_KEY:-$HOME/Downloads/bigwarn-vm_key.pem}"
@@ -60,7 +67,8 @@ unit api "/usr/bin/python3 $DIR/run_api.py --host 127.0.0.1 --port $PORT"
 unit tunnel "$(command -v cloudflared) tunnel --url http://127.0.0.1:$PORT"
 sudo systemctl daemon-reload
 sudo systemctl enable bigwarn-assignment-scraper bigwarn-assignment-api bigwarn-assignment-tunnel
-sudo systemctl restart bigwarn-assignment-scraper bigwarn-assignment-api bigwarn-assignment-tunnel
+sudo systemctl restart bigwarn-assignment-scraper bigwarn-assignment-api
+sudo systemctl start bigwarn-assignment-tunnel   # not restarted: a restart changes the address
 sleep 8
 curl -fsS "http://127.0.0.1:$PORT/api/v1/health" && echo
 echo "Production services:"; systemctl is-active bigwarn-scraper bigwarn-api bigwarn-tunnel || true

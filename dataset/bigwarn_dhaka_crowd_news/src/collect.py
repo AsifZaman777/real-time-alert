@@ -6,11 +6,13 @@ to the bucket. A local file is replaced only when the cloud copy is larger, such
 progress. Files are append-only, so a smaller cloud copy is reported and never taken.
 """
 import os
+import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
-import boto3
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +22,32 @@ load_dotenv(ROOT.parents[1] / "backend" / ".env")
 OUT = ROOT / "data" / "raw_private"
 
 
+def from_server(target: str) -> None:
+    """Copy the assignment server's files. They get an "assignment_" prefix, so they never replace
+    trial files of the same day. Nothing is deleted on either side."""
+    key = os.path.expanduser(os.getenv("AZURE_KEY", "~/Downloads/bigwarn-vm_key.pem"))
+    for remote, sub, pattern in (("crowd", "crowd", "crowd_telemetry_*.jsonl"), ("logs", "news", "news_stream_*.jsonl")):
+        inbox, final = OUT / "incoming" / sub, OUT / sub
+        inbox.mkdir(parents=True, exist_ok=True)
+        final.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["rsync", "-rtz", "-e", f"ssh -i {key}", f"--include={pattern}", "--exclude=*",
+                        f"{target}:real-time-alert-assignment/backend/data/{remote}/", f"{inbox}/"], check=True)
+        for src in sorted(inbox.glob(pattern)):
+            dst = final / f"assignment_{src.name}"
+            have = dst.stat().st_size if dst.exists() else 0
+            if src.stat().st_size < have:
+                print(f"WARNING: server copy of {src.name} is smaller than yours; kept yours")
+            elif src.stat().st_size > have:
+                part = dst.with_suffix(".part")
+                shutil.copyfile(src, part)
+                part.chmod(0o444)
+                part.replace(dst)
+                print(f"updated {dst.name} ({src.stat().st_size:,} bytes)")
+
+
 def main() -> None:
+    import boto3  # only the cloud route needs it
+
     u = urlparse(os.environ["S3_ENDPOINT_URL"].strip())
     s3 = boto3.client("s3", endpoint_url=f"{u.scheme}://{u.netloc}",
                       aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
@@ -52,4 +79,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # python3 src/collect.py user@host   copies from the assignment server
+    # python3 src/collect.py             downloads from the cloud bucket
+    from_server(sys.argv[1]) if len(sys.argv) > 1 else main()
